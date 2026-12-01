@@ -1,7 +1,9 @@
+from datetime import date
+
 import pytest
 
 from src.agent.llm import make_ollama_interpreter, merge_llm_filters
-from src.agent.question import CITY, COUNTY, parse_question
+from src.agent.question import CITY, COUNTY, parse_question, resolve_date_range
 
 
 def test_long_number_is_a_reference():
@@ -94,3 +96,134 @@ def test_month_forms(text, month):
 def test_may_as_a_verb_is_not_a_month():
     q = parse_question("what may be refused in Tuam")
     assert q.month is None and q.place == "Tuam"
+
+
+# --- relative/range date phrases ---
+
+def test_last_n_months_is_detected_not_dropped():
+    q = parse_question("tell me about refusals for last 4 months")
+    assert q.date_range_request is not None
+    assert q.date_range_request.kind == "last_n"
+    assert q.date_range_request.n == 4 and q.date_range_request.unit == "month"
+    # the old silent-drop behaviour this replaces: year/month both None
+    assert q.year is None and q.month is None
+
+
+@pytest.mark.parametrize("text,n,unit", [
+    ("refusals in the last 2 weeks", 2, "week"),
+    ("granted in the past 3 years", 3, "year"),
+    ("refused in the last day", 1, "day"),
+    ("refusals in the last ten months", 10, "month"),
+])
+def test_last_n_forms(text, n, unit):
+    req = parse_question(text).date_range_request
+    assert req.kind == "last_n" and req.n == n and req.unit == unit
+
+
+def test_since_year():
+    req = parse_question("refusals since 2026").date_range_request
+    assert req.kind == "since" and req.since_year == 2026 and req.since_month is None
+
+
+def test_since_month_without_year():
+    req = parse_question("refusals since September").date_range_request
+    assert req.kind == "since" and req.since_month == 9 and req.since_year is None
+
+
+def test_since_month_with_year():
+    req = parse_question("refusals since September 2025").date_range_request
+    assert req.kind == "since" and req.since_month == 9 and req.since_year == 2025
+
+
+def test_between_span_with_year():
+    q = parse_question("refused applications between March and June 2026")
+    req = q.date_range_request
+    assert req.kind == "span"
+    assert req.span_from_month == 3 and req.span_to_month == 6 and req.span_to_year == 2026
+    # a resolved span suppresses the plain single-year/month fields
+    assert q.year is None and q.month is None
+
+
+def test_between_span_without_year():
+    req = parse_question("refused applications between March and June").date_range_request
+    assert req.kind == "span" and req.span_from_year is None and req.span_to_year is None
+
+
+def test_bare_year_and_month_unaffected_by_range_detection():
+    q = parse_question("refusals in 2025")
+    assert q.date_range_request is None and q.year == 2025
+    q = parse_question("refusals in March")
+    assert q.date_range_request is None and q.month == 3
+
+
+# --- resolving a DateRangeRequest to concrete dates ---
+
+def test_resolve_last_n_months():
+    req = parse_question("refusals in the last 4 months").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert err is None
+    assert date_from == "2026-07-01" and date_to == "2026-11-20"
+
+
+def test_resolve_last_n_weeks_and_days():
+    req = parse_question("refusals in the last 2 weeks").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert date_from == "2026-11-06" and date_to == "2026-11-20"
+
+
+def test_resolve_since_year():
+    req = parse_question("refusals since 2026").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert date_from == "2026-01-01" and date_to == "2026-11-20"
+
+
+def test_resolve_since_month_with_explicit_year():
+    req = parse_question("refusals since September 2025").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert date_from == "2025-09-01" and date_to == "2026-11-20"
+
+
+def test_resolve_since_month_no_year_rolls_back_when_month_not_yet_reached():
+    # Asked in March for "since September": there is no September yet this year, so it
+    # must mean last September, not a backward (date_from > date_to) range.
+    req = parse_question("refusals since September").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 3, 15))
+    assert err is None
+    assert date_from == "2025-09-01" and date_to == "2026-03-15"
+    assert date_from < date_to
+
+
+def test_resolve_since_month_no_year_uses_current_year_when_already_reached():
+    req = parse_question("refusals since September").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert date_from == "2026-09-01" and date_to == "2026-11-20"
+
+
+def test_resolve_span_with_explicit_year():
+    req = parse_question("refused applications between March and June 2026").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 1, 15))
+    assert err is None
+    assert date_from == "2026-03-01" and date_to == "2026-07-01"
+
+
+def test_resolve_span_no_year_rolls_back_when_entirely_future():
+    # Asked in January for "between March and June" with no year: that span hasn't
+    # happened yet this calendar year, so it must mean last year's -- never a future,
+    # necessarily-empty range for a decisions dataset.
+    req = parse_question("refused applications between March and June").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 1, 15))
+    assert err is None
+    assert date_from == "2025-03-01" and date_to == "2025-07-01"
+
+
+def test_resolve_span_no_year_keeps_current_year_when_anchor_is_inside_span():
+    req = parse_question("refused applications between March and June").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 4, 15))
+    assert date_from == "2026-03-01" and date_to == "2026-07-01"
+
+
+def test_resolve_span_rejects_end_before_start_same_year():
+    req = parse_question("refused applications between June and March 2026").date_range_request
+    date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
+    assert date_from is None and date_to is None
+    assert "end month before its start month" in err
