@@ -125,6 +125,7 @@ button.send { font: inherit; font-weight: 600; border: 0; border-radius: 10px; p
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = (u) => /^https?:\/\//i.test(u ?? "") ? esc(u) : "#";
 const fmtDate = (v) => { if (!v) return "—"; const d = new Date(v.slice(0,10) + "T00:00:00"); return d.toLocaleDateString("en-IE", {day:"numeric", month:"short", year:"numeric"}); };
 const decLabel = {REFUSED: "Refused", CONDITIONAL: "Granted with conditions", UNCONDITIONAL: "Granted"};
 const pill = (d) => `<span class="pill ${decLabel[d] ? d : "other"}">${esc(decLabel[d] || (d ? d.toLowerCase() : "no decision"))}</span>`;
@@ -158,9 +159,9 @@ function renderApplication(r) {
   }
   if (r.note) html += `<p class="note">${esc(r.note)}</p>`;
   const links = [];
-  if (r.source) links.push(`Source: ${esc(a.planning_authority)}, ${esc(r.source.doc_type)} (document ${esc(r.source.council_doc_id)}) · <a href="${esc(r.source.source_url)}" target="_blank" rel="noopener">open PDF</a>`);
+  if (r.source) links.push(`Source: ${esc(a.planning_authority)}, ${esc(r.source.doc_type)} (document ${esc(r.source.council_doc_id)}) · <a href="${safeUrl(r.source.source_url)}" target="_blank" rel="noopener">open PDF</a>`);
   if (r.source && r.source.stated_count) links.push(`Checked: ${r.items.length} of ${r.source.stated_count} items stated by the council`);
-  if (a.official_detail_url) links.push(`<a href="${esc(a.official_detail_url)}" target="_blank" rel="noopener">ePlanning page</a>`);
+  if (a.official_detail_url) links.push(`<a href="${safeUrl(a.official_detail_url)}" target="_blank" rel="noopener">ePlanning page</a>`);
   if (links.length) html += `<div class="source">${links.map(l => `<span>${l}</span>`).join("")}</div>`;
   return html;
 }
@@ -173,7 +174,7 @@ function renderSearch(r) {
       <div class="top"><button type="button" class="ref" data-q="Application ${esc(x.application_ref)}">${esc(x.application_ref)}</button>
         ${pill(x.decision)} <span class="addr">${esc(x.site_address || "")} · ${fmtDate(x.decision_date)}</span></div>
       <p class="snippet">${x.kind === "condition" ? "Condition" : "Reason"} ${x.item_no}: …${snippet(x.snippet)}…</p>
-      <div class="source"><span>${esc(x.doc_type)} (document ${esc(x.council_doc_id)})</span><a href="${esc(x.source_url)}" target="_blank" rel="noopener">open PDF</a></div>
+      <div class="source"><span>${esc(x.doc_type)} (document ${esc(x.council_doc_id)})</span><a href="${safeUrl(x.source_url)}" target="_blank" rel="noopener">open PDF</a></div>
     </div>`).join("")}</div>`;
   return html;
 }
@@ -194,7 +195,7 @@ function renderReasonsList(r) {
       <div class="detail">
         ${x.development_description ? `<p class="snippet"><strong>Development:</strong> ${esc(describe(x.application_type, x.development_description))}</p>` : ""}
         <ol class="items">${x.items.map(it => `<li><span class="n">${it.item_no}.</span><div>${esc(it.text)}${it.reason_text ? `<div class="reason">Reason: ${esc(it.reason_text)}</div>` : ""}</div></li>`).join("")}</ol>
-        <div class="source"><span>${esc(x.doc_type)} (document ${esc(x.council_doc_id)})</span><a href="${esc(x.source_url)}" target="_blank" rel="noopener">open PDF</a>
+        <div class="source"><span>${esc(x.doc_type)} (document ${esc(x.council_doc_id)})</span><a href="${safeUrl(x.source_url)}" target="_blank" rel="noopener">open PDF</a>
           <button type="button" class="ref" data-q="${council(x.planning_authority)} application ${esc(x.application_ref)}">full application details</button></div>
       </div>
     </details>`;
