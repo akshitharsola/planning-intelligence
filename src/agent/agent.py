@@ -6,7 +6,7 @@ from typing import Callable, Optional
 from sqlalchemy.engine import Connection
 
 from src.agent import data
-from src.agent.question import COUNTY, CITY, ParsedQuestion, parse_question
+from src.agent.question import COUNTY, CITY, ParsedQuestion, Prior, parse_question, resolve_date_range
 
 MONTH_NAMES = [None, "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
@@ -98,8 +98,9 @@ def _application_answer(conn: Connection, q: ParsedQuestion, app: dict) -> dict:
 
 
 def answer_question(conn: Connection, text: str,
-                    interpret: Optional[Callable[[str, ParsedQuestion], ParsedQuestion]] = None) -> dict:
-    q = parse_question(text)
+                    interpret: Optional[Callable[[str, ParsedQuestion], ParsedQuestion]] = None,
+                    prior: Optional[Prior] = None) -> dict:
+    q = parse_question(text, prior=prior)
     if interpret and not q.refs and not q.is_help:
         try:
             q = interpret(text, q)
@@ -108,7 +109,25 @@ def answer_question(conn: Connection, text: str,
     result = _answer(conn, q)
     result["parsed"] = q.as_dict()
     result["question"] = text
+    result["is_followup"] = q.carried_ref or bool(q.carried_filters)
+    # What the client should resend as `prior` on the NEXT turn, so a chain of follow-ups
+    # ("why was it refused?" -> "what about its conditions?" -> "and in 2025?") keeps working:
+    # a single matched application carries its ref forward; any other answer carries its
+    # resolved filters forward (never raw text, so nothing but validated fields round-trips).
+    result["next_prior"] = _next_prior(q, result)
     return result
+
+
+def _next_prior(q: ParsedQuestion, result: dict) -> dict:
+    app = result.get("application")
+    next_prior = {
+        "ref": app["application_ref"] if app else q.refs[0] if q.refs else None,
+        "authority": app["planning_authority"] if app else q.authority,
+        "decision": q.decision, "year": q.year, "month": q.month,
+        "date_from": q.date_from, "date_to": q.date_to,
+        "place": q.place, "topic_terms": q.topic_terms, "topic_groups": q.topic_groups,
+    }
+    return next_prior
 
 
 def _answer(conn: Connection, q: ParsedQuestion) -> dict:
@@ -134,7 +153,19 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
         return _application_answer(conn, q, apps[0])
 
     period_note = None
-    if q.month and not q.year:
+    if q.date_range_request:
+        anchor = data.latest_decision_date(conn) or date.today()
+        date_from, date_to, error = resolve_date_range(q.date_range_request, anchor)
+        if error:
+            return {
+                "type": "not_found",
+                "message": f"I couldn't work out a date range from \"{q.date_range_request.phrase}\" -- {error} "
+                           "Try a specific year, a month name, or \"since 2026\".",
+                "suggestions": EXAMPLES[:4],
+            }
+        q.date_from, q.date_to = date_from, date_to
+        period_note = f"Showing {_format_range(date_from, date_to)}."
+    elif q.month and not q.year:
         q.year = data.latest_year_for_month(conn, q.month, q.authority, q.decision, q.place)
         if q.year:
             period_note = f"No year was given, so this shows {MONTH_NAMES[q.month]} {q.year}, the most recent {MONTH_NAMES[q.month]} in the data."
@@ -147,29 +178,32 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
 
     if q.wants_count:
         if q.topic_terms:
-            total, _ = data.search_items(conn, q.topic_groups, q.authority, q.year, q.decision, q.place, kind, limit=1, month=q.month)
+            total, _ = data.search_items(conn, q.topic_groups, q.authority, q.year, q.decision, q.place, kind, limit=1,
+                                         month=q.month, date_from=q.date_from, date_to=q.date_to)
             what = {"refusal_reason": "refused applications", "condition": "granted applications"}.get(kind, "applications")
             return {"type": "count", "message": f"{total} {what} have a {'reason' if kind == 'refusal_reason' else 'reason or condition'} mentioning \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
                     "note": "Counted from checked reasons and conditions (Galway County, 2025–2026).", "counts": {"matching applications": total}}
-        counts = data.count_by_decision(conn, q.authority, q.year, q.place, month=q.month)
+        counts = data.count_by_decision(conn, q.authority, q.year, q.place, month=q.month, date_from=q.date_from, date_to=q.date_to)
         where = "" if q.authority else " across Galway County and City councils"
         if q.decision:
             n = counts.get(q.decision, 0)
             label = {"REFUSED": "refused", "CONDITIONAL": "granted with conditions"}[q.decision]
-            return {"type": "count", "message": f"{n:,} applications were {label}{_scope(q)}{where}.", "counts": counts}
-        return {"type": "count", "message": f"{sum(counts.values()):,} applications{_scope(q)}{where}.", "counts": counts}
+            return {"type": "count", "message": f"{n:,} applications were {label}{_scope(q)}{where}.", "counts": counts, "note": period_note}
+        return {"type": "count", "message": f"{sum(counts.values()):,} applications{_scope(q)}{where}.", "counts": counts, "note": period_note}
 
     if q.topic_terms:
-        total, results = data.search_items(conn, q.topic_groups, q.authority, q.year, q.decision, q.place, kind, month=q.month)
+        total, results = data.search_items(conn, q.topic_groups, q.authority, q.year, q.decision, q.place, kind,
+                                            month=q.month, date_from=q.date_from, date_to=q.date_to)
         if not total:
             return {"type": "search", "message": f"No checked reasons or conditions mention \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
-                    "note": "Reasons and conditions cover Galway County decisions from 2025 and 2026.", "results": [], "total": 0}
+                    "note": period_note or "Reasons and conditions cover Galway County decisions from 2025 and 2026.", "results": [], "total": 0}
         shown = min(total, len(results))
         return {"type": "search", "message": f"{total} application{'s' if total != 1 else ''} with a matching {'refusal reason' if kind == 'refusal_reason' else 'condition' if kind == 'condition' else 'reason or condition'}{_scope(q)}. Showing the {shown} best matches.",
-                "results": results, "total": total}
+                "results": results, "total": total, "note": period_note}
 
-    if q.asks_item_text and (q.decision or q.year or q.month or q.place):
-        total, with_text, rows = data.items_for_scope(conn, q.authority, q.year, q.decision, q.place, q.month)
+    if q.asks_item_text and (q.decision or q.year or q.month or q.place or q.date_from or q.date_to):
+        total, with_text, rows = data.items_for_scope(conn, q.authority, q.year, q.decision, q.place, q.month,
+                                                       date_from=q.date_from, date_to=q.date_to)
         what = {"REFUSED": "reasons for refusal", "CONDITIONAL": "conditions"}.get(q.decision, "reasons and conditions")
         if not total:
             return {"type": "not_found", "message": f"No applications were decided{_scope(q)}.", "note": period_note, "suggestions": EXAMPLES[:4]}
@@ -182,11 +216,25 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
         note = " ".join(n for n in [period_note, "Reasons and conditions cover Galway County decisions from 2025 and 2026." if with_text < total else None] if n)
         return {"type": "reasons_list", "message": msg, "note": note or None, "results": rows, "total": total}
 
-    if q.decision or q.year or q.month or q.place or q.authority:
-        total, rows = data.list_applications(conn, q.authority, q.year, q.decision, q.place, month=q.month)
+    if q.decision or q.year or q.month or q.place or q.authority or q.date_from or q.date_to:
+        total, rows = data.list_applications(conn, q.authority, q.year, q.decision, q.place, month=q.month,
+                                             date_from=q.date_from, date_to=q.date_to)
         return {"type": "list", "message": f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (Galway County and City)'}. The most recent are listed below.", "note": period_note, "results": rows, "total": total}
 
     return {"type": "help", "message": "I couldn't tell what you're looking for. Try an application number, or a topic with a place or year.", "suggestions": EXAMPLES}
+
+
+def _format_range(date_from: Optional[str], date_to: Optional[str]) -> str:
+    """Render a resolved (date_from, date_to) back to the user, so a relative or span phrase
+    never silently narrows (or fails to narrow) the data without saying what window was used."""
+    def fmt(d: str) -> str:
+        y, m, day = d.split("-")
+        return f"{MONTH_NAMES[int(m)]} {int(day)}, {y}" if day != "01" else f"{MONTH_NAMES[int(m)]} {y}"
+    if date_from and date_to:
+        return f"{fmt(date_from)} to {fmt(date_to)}"
+    if date_from:
+        return f"from {fmt(date_from)} onward"
+    return f"up to {fmt(date_to)}"
 
 
 def _scope(q: ParsedQuestion) -> str:
@@ -195,7 +243,9 @@ def _scope(q: ParsedQuestion) -> str:
         parts.append({"REFUSED": "refused", "CONDITIONAL": "granted with conditions"}[q.decision])
     if q.place:
         parts.append(f"in {q.place}")
-    if q.month and q.year:
+    if q.date_from or q.date_to:
+        parts.append(_format_range(q.date_from, q.date_to))
+    elif q.month and q.year:
         parts.append(f"in {MONTH_NAMES[q.month]} {q.year}")
     elif q.month:
         parts.append(f"in {MONTH_NAMES[q.month]}")

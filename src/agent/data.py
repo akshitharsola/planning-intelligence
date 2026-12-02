@@ -71,11 +71,18 @@ def document_statuses(conn: Connection, authority: str, ref: str) -> list[str]:
     )]
 
 
-def _filters(authority, year, decision, place, alias="a", month=None) -> tuple[str, dict]:
+def _filters(authority, year, decision, place, alias="a", month=None, date_from=None, date_to=None) -> tuple[str, dict]:
     where, params = [], {}
     if authority:
         where.append(f"{alias}.planning_authority = :auth"); params["auth"] = authority
-    if year and month:
+    if date_from or date_to:
+        # An explicit range (from relative/open/span phrases) always wins over a bare
+        # year/month: it is already the concrete window the user asked for.
+        if date_from:
+            where.append(f"{alias}.decision_date >= :date_from"); params["date_from"] = date_from
+        if date_to:
+            where.append(f"{alias}.decision_date < :date_to"); params["date_to"] = date_to
+    elif year and month:
         end_y, end_m = (year + 1, 1) if month == 12 else (year, month + 1)
         where.append(f"{alias}.decision_date >= :y0 AND {alias}.decision_date < :y1")
         params["y0"], params["y1"] = f"{year}-{month:02d}-01", f"{end_y}-{end_m:02d}-01"
@@ -109,13 +116,14 @@ def _tsquery(groups: list[list[str]]) -> str:
 
 
 def search_items(conn: Connection, groups: list[list[str]], authority=None, year=None, decision=None, place=None,
-                 kind: Optional[str] = None, limit: int = 8, month: Optional[int] = None) -> tuple[int, list[dict]]:
+                 kind: Optional[str] = None, limit: int = 8, month: Optional[int] = None,
+                 date_from: Optional[str] = None, date_to: Optional[str] = None) -> tuple[int, list[dict]]:
     """Full-text search over validated reasons/conditions; one best match per application,
     taken from that application's latest validated document."""
     tsq = _tsquery(groups)
     if not tsq:
         return 0, []
-    where, params = _filters(authority, year, decision, place, month=month)
+    where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
     params.update({"tsq": tsq, "limit": limit})
     kind_sql = ""
     if kind:
@@ -160,8 +168,8 @@ def search_items(conn: Connection, groups: list[list[str]], authority=None, year
 
 
 def list_applications(conn: Connection, authority=None, year=None, decision=None, place=None, limit: int = 10,
-                      month: Optional[int] = None):
-    where, params = _filters(authority, year, decision, place, month=month)
+                      month: Optional[int] = None, date_from: Optional[str] = None, date_to: Optional[str] = None):
+    where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
     params["limit"] = limit
     total = conn.execute(sa.text(f"SELECT count(*) FROM dhlgh_applications a WHERE {where}"), params).scalar()
     rows = conn.execute(sa.text(f"""
@@ -174,8 +182,9 @@ def list_applications(conn: Connection, authority=None, year=None, decision=None
     return total, [{k: _iso(v) for k, v in r._mapping.items()} for r in rows]
 
 
-def count_by_decision(conn: Connection, authority=None, year=None, place=None, month: Optional[int] = None) -> dict:
-    where, params = _filters(authority, year, None, place, month=month)
+def count_by_decision(conn: Connection, authority=None, year=None, place=None, month: Optional[int] = None,
+                      date_from: Optional[str] = None, date_to: Optional[str] = None) -> dict:
+    where, params = _filters(authority, year, None, place, month=month, date_from=date_from, date_to=date_to)
     rows = conn.execute(sa.text(f"""
         SELECT coalesce(a.decision, 'NO DECISION YET') AS decision, count(*) FROM dhlgh_applications a
          WHERE {where} GROUP BY 1 ORDER BY 2 DESC"""), params)
@@ -199,12 +208,19 @@ def latest_year_for_month(conn: Connection, month: int, authority=None, decision
     return conn.execute(sa.text(f"SELECT max(extract(year from a.decision_date))::int FROM dhlgh_applications a WHERE {where}"), params).scalar()
 
 
+def latest_decision_date(conn: Connection):
+    """The most recent decision_date in the data -- the "now" a relative date phrase
+    ("last 4 months") should anchor to, since the DHLGH feed lags real time (see
+    docs/superpowers/plans/2026-12-01-agent-demo-followups.md)."""
+    return conn.execute(sa.text("SELECT max(decision_date) FROM dhlgh_applications")).scalar()
+
+
 def items_for_scope(conn: Connection, authority=None, year=None, decision=None, place=None, month=None,
-                    limit: int = 10) -> tuple[int, int, list[dict]]:
+                    limit: int = 10, date_from: Optional[str] = None, date_to: Optional[str] = None) -> tuple[int, int, list[dict]]:
     """Applications in scope with their checked reasons/conditions (latest validated document).
 
     Returns (applications in scope, of which with checked text, rows for up to `limit` applications)."""
-    where, params = _filters(authority, year, decision, place, month=month)
+    where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
     params["limit"] = limit
     totals = conn.execute(sa.text(f"""
         SELECT count(*) AS total,
