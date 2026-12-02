@@ -7,6 +7,8 @@ It does not use or change the main web app or its chat.
 - **Application facts** (status, dates, type, address, appeal) come from the national DHLGH planning register: 22,816 Galway County and City applications.
 - **Reasons for refusal and grant conditions** are quoted word for word from Galway County Council decision notices (decisions from 2025 and 2026). Only notices whose item count matches the count the council states are used. Every answer names the document and links to the council's PDF.
 - **Topic search** ("refusals about wastewater") uses Postgres full-text search over those checked reasons and conditions.
+- **Time phrases**: an exact year ("2026") or month ("March"), or a relative/open/span phrase -- "last 4 months", "since September", "since 2026", "between March and June 2026". These are resolved to a concrete date range anchored to the most recent decision date actually in the data (not wall-clock "now"), and the answer always states the resolved range back to you (e.g. "Showing March 2026 to July 2026") so you know exactly what window was searched. A phrase that can't be resolved (e.g. an end month before the start month) gets an honest "I couldn't work out a date range" reply instead of silently searching everything.
+- **Follow-ups**: a short reply like "what about its conditions?" or "and since 2025?" re-uses what you asked last time -- the specific application if you used a pronoun ("it", "that one"), or the decision/place/topic/date range if you continue with "and"/"what about" and don't restate your own. A genuinely new question (no continuation cue, or one that names its own scope) never inherits anything from the previous turn. The server itself is stateless; the browser resends the last answer's resolved filters with each new question, so this only works within one open page -- reloading the page starts fresh.
 - When there is no checked text, it says so ("not in our records") and explains why: City, an older year, a scanned notice, or an unconfirmed count.
 - An LLM is optional. If Ollama is running, it only helps turn a free-form question into filters; it never writes reasons or conditions. Without Ollama the agent behaves the same, using rules.
 
@@ -34,11 +36,15 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
 | Refused applications in Clifden in 2026 | List; click a reference to open it |
 | Why was 2361078 refused? | Honest limit: decided in 2024, so "not in our records" with the reason |
 | application 2021 | Same reference in County and City: it asks which one |
+| Refusals about wastewater in the last 4 months | Resolved to a concrete window anchored to the latest decision in the data; the answer states the exact range used |
+| *(after asking about one application)* "what about its conditions?" | Follow-up badge; same application, now showing its conditions |
 
 ## Limits to state plainly
 - Reasons and conditions: Galway County only, decisions in 2025 and 2026 (about 98% of those decisions). Not City, not earlier years, not scanned notices.
 - Applicant names are not in the data.
 - The council has not yet been asked about reusing its notice text; confirm before offering this to customers.
+- Follow-ups are client-side and in-memory only: they work across turns on one open page, but reloading the page, or asking from a fresh request with no `prior`, starts over with no memory of what was asked before.
+- "Quarter" (Q1/Q2, etc.) and phrases combining two relative parts (e.g. "the last 2 months of 2025") are not yet understood as a range; they fall back to the plain word-level parsing and may not narrow the query the way you'd expect.
 
 ## How to test (reviewers)
 1. **Data:** follow steps 1–3 of `docs/superpowers/handoff/2026-11-18-phase3-testing-guide.md`: setup, `scripts/ingest_dhlgh.py`, then import the v2 export file.
@@ -48,6 +54,9 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
    ```
    They cover:
    - question parsing (references, years, months, places, topics, "may" as a verb);
+   - relative/open/span date phrases ("last N days/weeks/months/years", "since <month/year>", "between X and Y") and their resolution to concrete dates, anchored to the latest decision_date in the data rather than wall-clock time;
+   - a time phrase that can't be resolved (reversed months, etc.) returns an honest error instead of silently dropping the filter;
+   - follow-up carry-over (a pronoun cue reuses the previous application; a continuation prefix reuses previous filters only when the new question doesn't state its own) and that an unrelated new question carries nothing over;
    - the optional Ollama step (filters validated; rules win);
    - verbatim reasons with their source;
    - only the latest validated document is used;

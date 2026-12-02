@@ -68,6 +68,8 @@ class ParsedQuestion:
     date_from: Optional[str] = None  # "YYYY-MM-DD", inclusive, set once resolved
     date_to: Optional[str] = None    # "YYYY-MM-DD", exclusive, set once resolved
     unresolved_time_phrase: Optional[str] = None  # set if a time phrase was seen but could not be resolved
+    carried_ref: bool = False     # true if refs came from `prior`, not from this question's own text
+    carried_filters: list[str] = field(default_factory=list)  # field names filled in from `prior`
 
     def as_dict(self) -> dict:
         return {
@@ -76,6 +78,37 @@ class ParsedQuestion:
             "wants_reasons": self.wants_reasons, "wants_conditions": self.wants_conditions,
             "date_from": self.date_from, "date_to": self.date_to,
         }
+
+
+@dataclass
+class Prior:
+    """What the client resends from the previous turn's answer, so the server stays
+    stateless (no session id, no server-side store) while still supporting a follow-up like
+    "what about its conditions?" or "and in 2025?". Built from the previous answer's own
+    `parsed` dict and, when that turn named exactly one application, its ref/authority."""
+    ref: Optional[str] = None
+    authority: Optional[str] = None
+    decision: Optional[str] = None
+    year: Optional[int] = None
+    month: Optional[int] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    place: Optional[str] = None
+    topic_terms: list[str] = field(default_factory=list)
+    topic_groups: list[list[str]] = field(default_factory=list)
+
+
+# Cues that this question depends on the previous turn rather than standing alone. Checked
+# against the *whole* question, not word-by-word, since "it" alone is too common a word to
+# treat as a pronoun cue without this context (e.g. it would wrongly fire on "is it granted
+# in Clifden", which already names its own place and decision).
+PRONOUN_CUE_RE = re.compile(
+    r"^\s*(?:and\s+|but\s+|so\s+)?"
+    r"(?:what about|how about|and what about|what's|whats|and\s)?\s*"
+    r"(?:its?\b|that one\b|this one\b)"
+    r"|\bthe same (?:one|application)\b", re.I
+)
+CONTINUATION_PREFIX_RE = re.compile(r"^\s*(?:and|but|also|what about|how about)\b", re.I)
 
 
 @dataclass
@@ -164,7 +197,7 @@ def _extract_date_range_request(t: str) -> Optional[DateRangeRequest]:
     return None
 
 
-def parse_question(text: str) -> ParsedQuestion:
+def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
     q = ParsedQuestion(text=text.strip())
     t = q.text
     low = t.lower()
@@ -236,7 +269,53 @@ def parse_question(text: str) -> ParsedQuestion:
             continue
         q.topic_terms.append(w)
         q.topic_groups.append(TOPIC_SYNONYMS.get(w, [w]))
+
+    if prior is not None:
+        _apply_prior(q, t, prior)
     return q
+
+
+def _apply_prior(q: ParsedQuestion, t: str, prior: Prior) -> None:
+    """Fill in only what THIS question leaves unstated, and only when the question reads as
+    a follow-up ("its conditions?", "what about 2025?"), never for an unrelated new question
+    that happens to omit a field (plan: "never silently carry over a topic the user didn't
+    restate when they clearly moved to a new subject"). Mirrors llm.py's merge_llm_filters:
+    this question's own reading always wins; prior only fills gaps.
+    """
+    is_pronoun_cue = bool(PRONOUN_CUE_RE.search(t))
+    is_continuation = is_pronoun_cue or bool(CONTINUATION_PREFIX_RE.match(t))
+
+    # The application reference is the one thing that NEEDS an explicit pronoun ("it", "that
+    # one") -- a bare continuation prefix like "and in 2025?" after an application answer
+    # should re-run as a scoped list/count question, not silently re-target the same ref.
+    if not q.refs and is_pronoun_cue and prior.ref:
+        q.refs = [prior.ref]
+        q.authority = q.authority or prior.authority
+        q.carried_ref = True
+        return  # a carried reference answers about that one application; other filters don't apply
+
+    if not is_continuation or q.refs:
+        return
+
+    if q.decision is None and prior.decision:
+        q.decision = prior.decision
+        q.carried_filters.append("decision")
+    if q.year is None and q.month is None and q.date_range_request is None and not (q.date_from or q.date_to):
+        if prior.date_from or prior.date_to:
+            q.date_from, q.date_to = prior.date_from, prior.date_to
+            q.carried_filters.append("date_range")
+        elif prior.year:
+            q.year = prior.year
+            q.carried_filters.append("year")
+        elif prior.month:
+            q.month = prior.month
+            q.carried_filters.append("month")
+    if q.place is None and prior.place:
+        q.place = prior.place
+        q.carried_filters.append("place")
+    if not q.topic_terms and prior.topic_terms:
+        q.topic_terms, q.topic_groups = list(prior.topic_terms), [list(g) for g in prior.topic_groups]
+        q.carried_filters.append("topic")
 
 
 def _add_months(year: int, month: int, delta: int) -> tuple[int, int]:

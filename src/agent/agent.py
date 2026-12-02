@@ -6,7 +6,7 @@ from typing import Callable, Optional
 from sqlalchemy.engine import Connection
 
 from src.agent import data
-from src.agent.question import COUNTY, CITY, ParsedQuestion, parse_question, resolve_date_range
+from src.agent.question import COUNTY, CITY, ParsedQuestion, Prior, parse_question, resolve_date_range
 
 MONTH_NAMES = [None, "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
@@ -98,8 +98,9 @@ def _application_answer(conn: Connection, q: ParsedQuestion, app: dict) -> dict:
 
 
 def answer_question(conn: Connection, text: str,
-                    interpret: Optional[Callable[[str, ParsedQuestion], ParsedQuestion]] = None) -> dict:
-    q = parse_question(text)
+                    interpret: Optional[Callable[[str, ParsedQuestion], ParsedQuestion]] = None,
+                    prior: Optional[Prior] = None) -> dict:
+    q = parse_question(text, prior=prior)
     if interpret and not q.refs and not q.is_help:
         try:
             q = interpret(text, q)
@@ -108,7 +109,25 @@ def answer_question(conn: Connection, text: str,
     result = _answer(conn, q)
     result["parsed"] = q.as_dict()
     result["question"] = text
+    result["is_followup"] = q.carried_ref or bool(q.carried_filters)
+    # What the client should resend as `prior` on the NEXT turn, so a chain of follow-ups
+    # ("why was it refused?" -> "what about its conditions?" -> "and in 2025?") keeps working:
+    # a single matched application carries its ref forward; any other answer carries its
+    # resolved filters forward (never raw text, so nothing but validated fields round-trips).
+    result["next_prior"] = _next_prior(q, result)
     return result
+
+
+def _next_prior(q: ParsedQuestion, result: dict) -> dict:
+    app = result.get("application")
+    next_prior = {
+        "ref": app["application_ref"] if app else q.refs[0] if q.refs else None,
+        "authority": app["planning_authority"] if app else q.authority,
+        "decision": q.decision, "year": q.year, "month": q.month,
+        "date_from": q.date_from, "date_to": q.date_to,
+        "place": q.place, "topic_terms": q.topic_terms, "topic_groups": q.topic_groups,
+    }
+    return next_prior
 
 
 def _answer(conn: Connection, q: ParsedQuestion) -> dict:

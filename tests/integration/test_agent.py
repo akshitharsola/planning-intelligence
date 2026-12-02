@@ -1,10 +1,11 @@
 """Agent answers from the DB only. Synthetic applications and notice text."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import sqlalchemy as sa
 
+from src.agent import data
 from src.agent.agent import NOT_IN_RECORDS, answer_question
 from src.core.db.session import SessionLocal, engine
 from src.core.models.decision_document import DecisionDocument
@@ -153,3 +154,78 @@ def test_reasons_for_a_month_lists_applications_with_their_items():
     assert [x["application_ref"] for x in r["results"]] == [REFS[0]]
     assert r["results"][0]["items"][0]["text"] == "Synthetic March reason."
     assert "available for 1 of them" in r["message"]
+
+
+def test_last_n_months_narrows_to_a_window_instead_of_returning_everything():
+    # The real DB may already hold other applications with their own decision_date values,
+    # and the anchor for "last N months" is the latest decision_date in the WHOLE table (see
+    # data.latest_decision_date), not wall-clock "now". So this test can't hardcode its own
+    # dates -- it reads today's actual anchor first and places its synthetic rows relative
+    # to it, the same way the feature itself has to behave regardless of what else is loaded.
+    with engine.connect() as c:
+        anchor = data.latest_decision_date(c) or date.today()
+    inside = anchor - timedelta(days=10)       # within "last 2 months" of `anchor`
+    outside = anchor - timedelta(days=200)     # well before it
+    s = SessionLocal()
+    try:
+        _app(s, REFS[0], "REFUSED", when=inside)
+        _app(s, REFS[1], "REFUSED", when=outside)
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        r = answer_question(c, "how many applications were refused in the last 2 months")
+        total, rows = data.list_applications(c, decision="REFUSED", date_from=r["parsed"]["date_from"],
+                                             date_to=r["parsed"]["date_to"], limit=100)
+    refs_in_window = {row["application_ref"] for row in rows}
+    assert REFS[0] in refs_in_window   # inside the resolved window
+    assert REFS[1] not in refs_in_window  # well before it, correctly excluded
+    assert "Showing" in (r.get("note") or "")
+
+
+def test_unresolvable_time_phrase_does_not_silently_drop_the_filter():
+    with engine.connect() as c:
+        r = answer_question(c, "refused applications between June and March 2031")
+    assert r["type"] == "not_found"
+    assert "end month before its start month" in r["message"]
+
+
+def test_followup_reuses_the_previous_turns_application():
+    s = SessionLocal()
+    try:
+        a = _app(s, REFS[0], "CONDITIONAL")
+        _doc(s, a, "800050", "validated", [("Followup test condition.", "Followup test reason.")], "condition")
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        first = answer_question(c, f"status of application {REFS[0]}")
+        assert first["type"] == "application"
+        second = answer_question(c, "what about its conditions?", prior=_prior_from(first))
+    assert second["type"] == "application"
+    assert second["application"]["application_ref"] == REFS[0]
+    assert second["items"][0]["text"] == "Followup test condition."
+    assert second["is_followup"] is True
+
+
+def test_followup_does_not_carry_scope_into_an_unrelated_new_question():
+    s = SessionLocal()
+    try:
+        _app(s, REFS[0], "REFUSED", when=date(2031, 6, 1))
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        first = answer_question(c, "refused applications in Testtown in 2031")
+        assert first["type"] == "list"
+        # A genuinely new, self-contained question right after -- must not inherit
+        # "Testtown" or "2031" just because they were the last thing asked about.
+        second = answer_question(c, "how many applications were granted with conditions", prior=_prior_from(first))
+    assert second["is_followup"] is False
+    assert second["parsed"]["place"] is None
+    assert second["parsed"]["year"] is None
+
+
+def _prior_from(result: dict) -> "Prior":
+    from src.agent.question import Prior
+    return Prior(**result["next_prior"])

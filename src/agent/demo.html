@@ -52,6 +52,7 @@ h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.01em; }
      display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .msg { margin: 0; font-size: 1rem; }
 .note { margin: 0; color: var(--muted); font-size: .88rem; }
+.note.followup { color: var(--accent); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 18px;
          background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; }
 .facts div { display: flex; flex-direction: column; min-width: 0; }
@@ -223,18 +224,25 @@ function renderCount(r) {
 }
 
 function render(r) {
-  if (r.type === "application") return renderApplication(r);
-  if (r.type === "search") return renderSearch(r);
-  if (r.type === "list") return renderList(r) + (r.note ? `<p class="note">${esc(r.note)}</p>` : "");
-  if (r.type === "reasons_list") return renderReasonsList(r);
-  if (r.type === "count") return renderCount(r);
-  let html = `<p class="msg">${esc(r.message)}</p>`;
+  const followupBadge = r.is_followup ? `<p class="note followup">↳ Carried over from your last question.</p>` : "";
+  if (r.type === "application") return followupBadge + renderApplication(r);
+  if (r.type === "search") return followupBadge + renderSearch(r);
+  if (r.type === "list") return followupBadge + renderList(r) + (r.note ? `<p class="note">${esc(r.note)}</p>` : "");
+  if (r.type === "reasons_list") return followupBadge + renderReasonsList(r);
+  if (r.type === "count") return followupBadge + renderCount(r);
+  let html = followupBadge + `<p class="msg">${esc(r.message)}</p>`;
   if (r.note) html += `<p class="note">${esc(r.note)}</p>`;
   if (r.suggestions) html += chips(r.suggestions);
   return html;
 }
 
-async function ask(question) {
+// The server is stateless -- it never remembers a previous turn by itself. A follow-up
+// ("what about its conditions?", "and in 2025?") only works because the browser resends the
+// last answer's resolved filters as `prior`. Clicking an example chip starts a fresh topic,
+// so it clears this rather than carrying over whatever was asked before.
+let lastPrior = null;
+
+async function ask(question, {fresh = false} = {}) {
   question = question.trim();
   if (!question) return;
   const thread = $("#thread");
@@ -244,9 +252,13 @@ async function ask(question) {
   thread.appendChild(box);
   box.scrollIntoView({behavior: "smooth", block: "start"});
   try {
-    const res = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({question})});
+    const body = {question};
+    if (!fresh && lastPrior) body.prior = lastPrior;
+    const res = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     if (!res.ok) throw new Error(res.status);
-    box.innerHTML = render(await res.json());
+    const data = await res.json();
+    lastPrior = data.next_prior || null;
+    box.innerHTML = render(data);
   } catch (e) {
     box.innerHTML = `<p class="msg">Something went wrong looking that up. Check that the database is running, then try again.</p>`;
   }
@@ -255,7 +267,7 @@ async function ask(question) {
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-q]");
-  if (b) { ask(b.dataset.q); }
+  if (b) { ask(b.dataset.q, {fresh: b.closest("#examples") !== null}); }
 });
 $("#ask").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#question").value; $("#question").value = ""; ask(q); });
 
