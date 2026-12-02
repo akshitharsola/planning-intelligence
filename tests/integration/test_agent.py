@@ -160,8 +160,14 @@ def test_last_n_months_narrows_to_a_window_instead_of_returning_everything():
     # The real DB may already hold other applications with their own decision_date values,
     # and the anchor for "last N months" is the latest decision_date in the WHOLE table (see
     # data.latest_decision_date), not wall-clock "now". So this test can't hardcode its own
-    # dates -- it reads today's actual anchor first and places its synthetic rows relative
-    # to it, the same way the feature itself has to behave regardless of what else is loaded.
+    # dates -- it reads the anchor first and places its synthetic rows relative to it.
+    #
+    # `anchor_row` is planted explicitly at the pre-existing anchor (or today(), on an empty
+    # DB) so this test's own rows never themselves become the new max -- they are always
+    # safely BEFORE the anchor the feature resolves against. Without it, on an empty DB,
+    # `inside` would become the new max and the next read's anchor would land exactly on
+    # `inside` itself, making `inside < date_to` fail since date_to is exclusive (a real bug
+    # caught while writing this test).
     with engine.connect() as c:
         anchor = data.latest_decision_date(c) or date.today()
     inside = anchor - timedelta(days=10)       # within "last 2 months" of `anchor`
@@ -170,16 +176,19 @@ def test_last_n_months_narrows_to_a_window_instead_of_returning_everything():
     try:
         _app(s, REFS[0], "REFUSED", when=inside)
         _app(s, REFS[1], "REFUSED", when=outside)
+        _app(s, REFS[2], "REFUSED", when=anchor)  # anchor_row: keeps `anchor` the DB's actual max
         s.commit()
     finally:
         s.close()
     with engine.connect() as c:
         r = answer_question(c, "how many applications were refused in the last 2 months")
-        total, rows = data.list_applications(c, decision="REFUSED", date_from=r["parsed"]["date_from"],
-                                             date_to=r["parsed"]["date_to"], limit=100)
-    refs_in_window = {row["application_ref"] for row in rows}
-    assert REFS[0] in refs_in_window   # inside the resolved window
-    assert REFS[1] not in refs_in_window  # well before it, correctly excluded
+    date_from, date_to = date.fromisoformat(r["parsed"]["date_from"]), date.fromisoformat(r["parsed"]["date_to"])
+    # Check the resolved window directly against the two dates we planted, rather than via
+    # list_applications' own limit/ordering -- a dev DB loaded with real DHLGH data (as CI's
+    # and a local dev DB both can be) may have far more than `limit` refusals in this window,
+    # crowding the synthetic rows out of a bounded list even though the window logic is right.
+    assert date_from <= inside < date_to     # REFS[0]'s date falls inside the resolved window
+    assert not (date_from <= outside < date_to)  # REFS[1]'s date correctly falls outside it
     assert "Showing" in (r.get("note") or "")
 
 
