@@ -79,6 +79,18 @@ def test_llm_merge_rejects_decision_vocabulary_as_topic():
     assert merged.topic_terms == []
 
 
+def test_llm_merge_rejects_the_questions_own_place_as_topic():
+    # Regression (confirmed live 2026-12-03): "how many were refused in Clifden?" has Clifden
+    # as a place, not a topic, but the small local model answered "topic": ["clifden"] anyway.
+    # Accepting that routed the plain place-filtered count into the reasons-text search branch
+    # (searching reason text for the word "clifden"), returning a false "0 matches" instead of
+    # the real count.
+    q = parse_question("how many were refused in Clifden?")
+    assert q.place == "Clifden"
+    merged = merge_llm_filters(q, {"topic": ["clifden"], "count": True})
+    assert merged.topic_terms == []
+
+
 def test_llm_merge_never_fills_a_followups_unset_authority():
     from src.agent.question import Prior
 

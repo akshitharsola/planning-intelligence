@@ -17,16 +17,51 @@
 
 ## Part A — Multi-turn follow-ups
 
+**Status: Implemented.** Client-side state, per the recommendation below: `demo.html` tracks
+`lastPrior` and resends it as `body.prior` on every turn except a fresh example-chip click;
+`demo_app.py`'s `Ask.prior` / `PriorIn` accept it; `agent.answer_question` builds `next_prior` from
+the resolved `ParsedQuestion` (or the matched application, if one was found) for the client to
+resend next. `question.py` has `Prior`, `PRONOUN_CUE_RE`/`CONTINUATION_PREFIX_RE`,
+`_apply_prior()` implementing the "this question's own reading always wins; prior only fills
+gaps" rule, and `carried_ref`/`carried_filters` tracking. Covered by
+`tests/integration/test_agent.py` (pronoun carry-over, unrelated-new-question reset, continuation
+carry-over) and the Part B date-range follow-up test.
+
+Two real bugs found and fixed while live-verifying this on 2026-12-03 (same pattern as Part B --
+not caught by existing unit/integration tests, only visible driving real multi-turn sequences):
+1. `_next_prior()` carried `q.decision` forward unconditionally. For a single-application turn,
+   `q.decision` can be a transient item-selection artifact rather than a real filter -- "what
+   about its conditions?" about a REFUSED application sets `q.decision="CONDITIONAL"` purely to
+   pick which item kind to display (it has none, since it was refused), not because the user
+   filtered by decision. That polluted `next_prior.decision`, so a later unrelated follow-up
+   ("and what about 2025?") silently narrowed to "granted with conditions" results instead of
+   answering the actual question asked. Fixed: `_next_prior()` drops `decision` entirely for a
+   single-application turn.
+2. `merge_llm_filters()`'s topic-word filter (added for Part B's bug) didn't also reject the
+   question's own place name. "How many were refused in Clifden?" has `place="Clifden"` from the
+   rules, but the LLM answered `topic: ["clifden"]` for the same "subject keywords" prompt field --
+   accepted, that routed a plain place-filtered count into the reasons-text search branch,
+   returning a false "0 matches" instead of the real count (44). Fixed by also excluding any word
+   matching `q.place`/the LLM's own accepted place from the topic-word filter.
+
+Both are regression-tested: `test_followup_about_a_refused_apps_conditions_does_not_pollute_later_scope`
+(`tests/integration/test_agent.py`), `test_llm_merge_rejects_the_questions_own_place_as_topic`
+(`tests/unit/agent/test_question.py`).
+
+Live-verified beyond the automated tests: the plan's own named review-focus case -- "why was
+2660494 refused?" followed by "how many were refused in Clifden?" is a new question, not a
+follow-up -- holds correctly (`is_followup: False`, no stale ref carried).
+
 **Problem (confirmed 2026-12-01):** `demo_app.py:ask()` takes only `body.question`; `demo.html`'s `fetch("/api/ask", ...)` sends only the current question text. Asking "Why was 2660494 refused?" then "what about its conditions?" re-parses the second question from scratch with no memory that "its" means 2660494.
 
 **Design choice to make first:** server-side session state (a thread id, in-memory or a new small table) vs. client-side (browser resends the last N turns' extracted filters, not raw history, so the server stays stateless). Client-side is simpler for a single-process demo and avoids a new table; server-side scales better if this ever leaves "demo." Recommend client-side for now given the demo's scope — flag this as an open question for the owner before implementing.
 
-- [ ] Decide client-side vs. server-side state (owner sign-off)
-- [ ] Extend `Ask` request model (`demo_app.py`) to accept prior turn's resolved filters (e.g. last `ParsedQuestion.as_dict()` or last matched `application_ref`)
-- [ ] Add pronoun/ellipsis resolution to `question.py` (or a new `followup.py`): recognize "it", "that one", "the conditions" referring back to the prior turn's single matched application, and bare continuations like "what about 2026?" that should keep the prior turn's topic/decision but swap the year
-- [ ] Wire `demo.html` to track and resend the needed prior-turn state in each `fetch` call
-- [ ] Tests: `tests/unit/agent/test_question.py` (or new file) for pronoun resolution rules; `tests/integration/test_agent.py` for a two-turn exchange end to end
-- [ ] Update `docs/agent-demo.md`'s demo flow/testing sections with a follow-up example
+- [x] Decide client-side vs. server-side state (owner sign-off) -- client-side, as recommended
+- [x] Extend `Ask` request model (`demo_app.py`) to accept prior turn's resolved filters (`PriorIn`, built from the previous answer's `next_prior`)
+- [x] Add pronoun/ellipsis resolution to `question.py`: `PRONOUN_CUE_RE`/`CONTINUATION_PREFIX_RE` + `_apply_prior()` recognize "it", "that one", continuation prefixes, keeping the prior turn's scope only when this question doesn't restate its own
+- [x] Wire `demo.html` to track and resend the needed prior-turn state in each `fetch` call (`lastPrior`)
+- [x] Tests: `tests/unit/agent/test_question.py` pronoun/continuation rules; `tests/integration/test_agent.py` two/three-turn exchanges end to end
+- [ ] Update `docs/agent-demo.md`'s demo flow/testing sections with a follow-up example (next step)
 
 **Review focus:** a follow-up must never silently carry over a *topic* filter the user didn't restate when they clearly moved to a new subject (e.g. "why was 2660494 refused?" → "how many were refused in Clifden?" is a new question, not a follow-up) — needs a clear rule for when prior-turn state applies vs. resets.
 
@@ -83,6 +118,6 @@ Both are regression-tested in `test_question.py`
 
 ## Open questions for the owner
 
-- Client-side vs. server-side conversation state for Part A. (Still open — Part A not started.)
+- ~~Client-side vs. server-side conversation state for Part A~~ — resolved: client-side, implemented.
 - ~~What "now" means for relative dates in Part B~~ — resolved: anchored to latest ingested `decision_date`, wall-clock fallback.
 - ~~Whether an unparseable time phrase should block or degrade silently~~ — resolved: blocks with a clarify-style message, never silently drops.

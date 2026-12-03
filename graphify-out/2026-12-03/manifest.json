@@ -228,9 +228,9 @@
     "semantic_hash": "fc6355444aa190fa16227c7c2ac6bf66"
   },
   "tests/integration/test_chat_service.py": {
-    "mtime": 1790276332.505879,
-    "seen": 1793781194.7598321,
-    "ast_hash": "a75aadc2f6ecbc0fa24684f7abffedac",
+    "mtime": 1796230498.8133652,
+    "seen": 1796316892.723744,
+    "ast_hash": "48acacee7e76ffd77e3573bc67c844e0",
     "semantic_hash": ""
   },
   "tests/integration/test_migration_applies.py": {
@@ -414,8 +414,8 @@
     "semantic_hash": "6d12ccf7b1adcebe7db7421541bd60ce"
   },
   "src/core/models/__init__.py": {
-    "mtime": 1793783624.504234,
-    "seen": 1793784170.488802,
+    "mtime": 1796163304.7020068,
+    "seen": 1796316892.723691,
     "ast_hash": "4e5d04d2f3705b7ca92e8223607aa52a",
     "semantic_hash": ""
   },
@@ -474,8 +474,8 @@
     "semantic_hash": "16deb2759f7de2cf86f328dce6b2d38b"
   },
   "src/core/db/migrations/env.py": {
-    "mtime": 1793783630.6652718,
-    "seen": 1793784170.48879,
+    "mtime": 1796163304.701797,
+    "seen": 1796316892.723681,
     "ast_hash": "f5b6c7402ebe572fa7e3305eb26d1639",
     "semantic_hash": ""
   },
@@ -1008,62 +1008,62 @@
     "semantic_hash": ""
   },
   "src/parsers/decision_notice/__init__.py": {
-    "mtime": 1793781708.9234474,
-    "seen": 1793783123.8229408,
+    "mtime": 1796163304.702229,
+    "seen": 1796316892.7237089,
     "ast_hash": "0ac84707cbefa2607a7ea60965bf3671",
     "semantic_hash": ""
   },
   "src/parsers/decision_notice/extractor.py": {
-    "mtime": 1793783181.0208347,
-    "seen": 1793783588.512681,
-    "ast_hash": "1420bf8890fe00bed3b542b663a2b86b",
+    "mtime": 1796163304.7023473,
+    "seen": 1796316892.72371,
+    "ast_hash": "699b273eabf41c6c674b4e223f8cf5b5",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2260277_2378606.expected.json": {
-    "mtime": 1793781709.0242746,
-    "seen": 1793783123.822965,
+    "mtime": 1796163304.7030418,
+    "seen": 1796316892.723737,
     "ast_hash": "6faa0b564f1dbfbdb00fb007cf599e11",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2261158_2429146.expected.json": {
-    "mtime": 1793781709.0645945,
-    "seen": 1793783123.822966,
+    "mtime": 1796163304.7046669,
+    "seen": 1796316892.7237382,
     "ast_hash": "bca73f09519a4f56cb76780984cb6f38",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2360654_2469775.expected.json": {
-    "mtime": 1793781709.0887148,
-    "seen": 1793783123.822966,
+    "mtime": 1796163304.7052522,
+    "seen": 1796316892.723739,
     "ast_hash": "2154c4f99fd42d86d735e7f34cf27cbe",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2360744_2474243.expected.json": {
-    "mtime": 1793781709.1727664,
-    "seen": 1793783123.822967,
+    "mtime": 1796163304.7064068,
+    "seen": 1796316892.723739,
     "ast_hash": "629331a36b484c6c62c6a28bd02bb77f",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/24155_2549490.expected.json": {
-    "mtime": 1793781709.2102885,
-    "seen": 1793783123.822967,
+    "mtime": 1796163304.7069242,
+    "seen": 1796316892.7237399,
     "ast_hash": "bca73f09519a4f56cb76780984cb6f38",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2561329_2665281.expected.json": {
-    "mtime": 1793781709.227456,
-    "seen": 1793783123.822968,
+    "mtime": 1796163304.7073536,
+    "seen": 1796316892.7237408,
     "ast_hash": "ffe237159a0a17990f18ea61aab83069",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2561413_2669234.expected.json": {
-    "mtime": 1793781709.2482986,
-    "seen": 1793783123.8229692,
+    "mtime": 1796163304.708652,
+    "seen": 1796316892.7237408,
     "ast_hash": "5726ede12822135390cee0f30f5ac3b8",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2660157_2699960.expected.json": {
-    "mtime": 1793781709.2617285,
-    "seen": 1793783123.8229692,
+    "mtime": 1796163304.709111,
+    "seen": 1796316892.723742,
     "ast_hash": "f4080651e2c46d4e8f3bf4a4922dd7d4",
     "semantic_hash": ""
   },
@@ -1074,14 +1074,14 @@
     "semantic_hash": ""
   },
   "tests/unit/parsers/test_decision_notice_extractor.py": {
-    "mtime": 1793783099.7628677,
-    "seen": 1793783123.8229911,
-    "ast_hash": "726e4efebaf8e9efb17a77ee425ab5c9",
+    "mtime": 1796163304.71154,
+    "seen": 1796316892.723767,
+    "ast_hash": "3ccc9ec1834c2f0aa2b7f201676844ad",
     "semantic_hash": ""
   },
   "tests/unit/parsers/test_decision_notice_replay.py": {
-    "mtime": 1793781709.297219,
-    "seen": 1793783123.8229911,
+    "mtime": 1796163304.7116106,
+    "seen": 1796316892.723768,
     "ast_hash": "0f45baedb58affd99b2a38fd3f2fb05b",
     "semantic_hash": ""
   },
@@ -1098,129 +1098,303 @@
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-04-decision-reasons.md": {
-    "mtime": 1793783180.9935946,
-    "seen": 1793783588.5127628,
+    "mtime": 1796163304.6761508,
+    "seen": 1796316892.7238111,
     "ast_hash": "dca16a942080404994e6fb93fa8e3e6c",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-04-decision-reasons-design.md": {
-    "mtime": 1793783181.0106175,
-    "seen": 1793783588.512768,
+    "mtime": 1796163304.6763036,
+    "seen": 1796316892.723818,
     "ast_hash": "62cfb8a36f3eda340a71e0aae3794d46",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2260277_2378606.txt": {
-    "mtime": 1793780821.578658,
-    "seen": 1793781194.759897,
-    "ast_hash": "3778e9dd0ef9a38f3b5dfd13ec01d95b",
+    "mtime": 1796163304.7045858,
+    "seen": 1796316892.723822,
+    "ast_hash": "5e4334540bb6814819f4bde218640a05",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2261158_2429146.txt": {
-    "mtime": 1793780821.5790944,
-    "seen": 1793781194.7598982,
-    "ast_hash": "7cce4917e6ebb057ae7183ae55487d30",
+    "mtime": 1796163304.705179,
+    "seen": 1796316892.723823,
+    "ast_hash": "d89e81e0813d95c5d406a9d760fe6215",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2360654_2469775.txt": {
-    "mtime": 1793780821.5795386,
-    "seen": 1793781194.7598982,
-    "ast_hash": "efd4cdf644eb6f46f0405a05598fef57",
+    "mtime": 1796163304.7060244,
+    "seen": 1796316892.723824,
+    "ast_hash": "81af49879a05e1e797be069ef38bbbd9",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2360744_2474243.txt": {
-    "mtime": 1793780821.5799298,
-    "seen": 1793781194.759899,
-    "ast_hash": "ee658385c1808e18854a1dbe4a479153",
+    "mtime": 1796163304.7068403,
+    "seen": 1796316892.723824,
+    "ast_hash": "09dae32c12b80ad8e23bbbe350cecc50",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/24155_2549490.txt": {
-    "mtime": 1793780821.5803056,
-    "seen": 1793781194.759899,
-    "ast_hash": "e0f4bf667b590bc81fa6d234cd4f7941",
+    "mtime": 1796163304.7072692,
+    "seen": 1796316892.723825,
+    "ast_hash": "4376854dadaf93fe4cb96e0c4408acc1",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2561329_2665281.txt": {
-    "mtime": 1793780821.5806906,
-    "seen": 1793781194.7598999,
-    "ast_hash": "9617e4fa94578ec098313598a92f8529",
+    "mtime": 1796163304.7085688,
+    "seen": 1796316892.723826,
+    "ast_hash": "ba82dff4fbd5673d9335c23350fe53ec",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2561413_2669234.txt": {
-    "mtime": 1793780821.5810673,
-    "seen": 1793781194.759901,
-    "ast_hash": "f9107c3ee7a6e1b43655cd1d9015d581",
+    "mtime": 1796163304.7090316,
+    "seen": 1796316892.723826,
+    "ast_hash": "9b21da6483b529299d349a629d716293",
     "semantic_hash": ""
   },
   "tests/fixtures/decision_notices/2660157_2699960.txt": {
-    "mtime": 1793780821.581442,
-    "seen": 1793781194.759901,
-    "ast_hash": "6e95b8217eca9f9d909bd7ee7b22baf3",
+    "mtime": 1796163304.7094488,
+    "seen": 1796316892.723827,
+    "ast_hash": "48e8606f78c3d588aaecb0a1b03965e7",
     "semantic_hash": ""
   },
   "src/core/db/migrations/versions/0006_create_decision_documents_and_items.py": {
-    "mtime": 1793784221.12239,
-    "seen": 1793784434.359464,
+    "mtime": 1796163304.7018886,
+    "seen": 1796316892.723686,
     "ast_hash": "a67ddca18794d6412ce540f251969dd7",
     "semantic_hash": ""
   },
   "src/core/models/decision_document.py": {
-    "mtime": 1793783630.7000518,
-    "seen": 1793784170.488804,
+    "mtime": 1796163304.7020795,
+    "seen": 1796316892.7236931,
     "ast_hash": "dbc60f2cdcbf72afc3b3dcbd652815af",
     "semantic_hash": ""
   },
   "src/core/models/decision_item.py": {
-    "mtime": 1793784221.1530087,
-    "seen": 1793784434.359473,
+    "mtime": 1796163304.7021515,
+    "seen": 1796316892.723694,
     "ast_hash": "96cff85ae5e4552ea84ed0091d69545d",
     "semantic_hash": ""
   },
   "tests/integration/test_decision_tables.py": {
-    "mtime": 1793784221.1982543,
-    "seen": 1793784434.359523,
+    "mtime": 1796163304.7111394,
+    "seen": 1796316892.723747,
     "ast_hash": "8116066a588520283ba106034c2d7639",
     "semantic_hash": ""
   },
   "scripts/ingest_decision_documents.py": {
-    "mtime": 1793784373.5753548,
-    "seen": 1793784434.3594491,
-    "ast_hash": "031675cd7bb77355284e8f1444f663fa",
+    "mtime": 1796296576.4681756,
+    "seen": 1796316892.723665,
+    "ast_hash": "52e37a3f1dae450164673da80f18cbae",
     "semantic_hash": ""
   },
   "src/pipelines/decision_documents.py": {
-    "mtime": 1793784409.5298233,
-    "seen": 1793784434.359495,
-    "ast_hash": "0f4c7c4470c9c0164e7772cf4fd2320e",
+    "mtime": 1796296620.718387,
+    "seen": 1796316892.723716,
+    "ast_hash": "d2e7c05e40eebd2e9815156d8f0fb81c",
     "semantic_hash": ""
   },
   "src/sources/galway/decision_documents.py": {
-    "mtime": 1793784337.5304997,
-    "seen": 1793784434.35951,
-    "ast_hash": "85f47d325056011d24bd3c28ba51c3e8",
+    "mtime": 1796296592.8641953,
+    "seen": 1796316892.723733,
+    "ast_hash": "5cfb288becb9edd5f9a6d1644c742e35",
     "semantic_hash": ""
   },
   "tests/integration/test_ingest_decision_documents.py": {
-    "mtime": 1793784419.6304379,
-    "seen": 1793784434.359526,
-    "ast_hash": "de4f4768d8a3d3e1a028b5d7d8d31af8",
+    "mtime": 1796296645.6721077,
+    "seen": 1796316892.7237499,
+    "ast_hash": "0d4a1a00be02255acf8413617f8c0e47",
     "semantic_hash": ""
   },
   "tests/unit/scripts/test_ingest_decision_documents_cli.py": {
-    "mtime": 1793784392.2725105,
-    "seen": 1793784434.35955,
-    "ast_hash": "48646bb6518993464df30b6ddb99c5ea",
+    "mtime": 1796163304.7116902,
+    "seen": 1796316892.723775,
+    "ast_hash": "91fd88244291d279a47d148c7e02dd4d",
     "semantic_hash": ""
   },
   "tests/unit/sources/test_decision_documents.py": {
-    "mtime": 1793784216.8199959,
-    "seen": 1793784434.359554,
-    "ast_hash": "bc1888227a7283827a7e8233eabc5f7a",
+    "mtime": 1796163304.7117748,
+    "seen": 1796316892.723781,
+    "ast_hash": "0e94c34508d47251641f659d39219eb6",
     "semantic_hash": ""
   },
   "tests/fixtures/galway_county_doc_list.html": {
-    "mtime": 1793783819.7246141,
-    "seen": 1793784170.488964,
+    "mtime": 1796163304.7095366,
+    "seen": 1796316892.723828,
     "ast_hash": "0eb6bb4b36b7862a95ffd590d530c627",
+    "semantic_hash": ""
+  },
+  "scripts/export_decision_data.py": {
+    "mtime": 1796163304.7011979,
+    "seen": 1796316892.723663,
+    "ast_hash": "7f772296300b08744b10bc36fce6b64e",
+    "semantic_hash": ""
+  },
+  "scripts/import_decision_data.py": {
+    "mtime": 1796163304.701276,
+    "seen": 1796316892.7236638,
+    "ast_hash": "46f7e72aeecc6848b48ee8c7cf0319a5",
+    "semantic_hash": ""
+  },
+  "scripts/push_snapshot.py": {
+    "mtime": 1796303849.6292841,
+    "seen": 1796316892.723669,
+    "ast_hash": "f1eb4ebe19a32242ef49c7a31ccbed0a",
+    "semantic_hash": ""
+  },
+  "scripts/reparse_decision_documents.py": {
+    "mtime": 1796163304.7016604,
+    "seen": 1796316892.723669,
+    "ast_hash": "c7ed329b56079f532aabbc7658720f12",
+    "semantic_hash": ""
+  },
+  "scripts/run_agent_demo.py": {
+    "mtime": 1796230499.5014231,
+    "seen": 1796316892.72367,
+    "ast_hash": "79499dfb14bdf739d37831c1f62afdbd",
+    "semantic_hash": ""
+  },
+  "src/agent/__init__.py": {
+    "mtime": 1796230499.5015197,
+    "seen": 1796316892.7236748,
+    "ast_hash": "9eebd13dc6faf326018c64b03a556e46",
+    "semantic_hash": ""
+  },
+  "src/agent/agent.py": {
+    "mtime": 1796300266.530357,
+    "seen": 1796316892.7236748,
+    "ast_hash": "d8183c93378e840755a68a6e6e4af673",
+    "semantic_hash": ""
+  },
+  "src/agent/data.py": {
+    "mtime": 1796230499.5019467,
+    "seen": 1796316892.723676,
+    "ast_hash": "60606ddf6ec8873002a9bc99c643f4c5",
+    "semantic_hash": ""
+  },
+  "src/agent/demo_app.py": {
+    "mtime": 1796230499.5027308,
+    "seen": 1796316892.723676,
+    "ast_hash": "0e9666f11e9fe3efe8c47e802ae33977",
+    "semantic_hash": ""
+  },
+  "src/agent/llm.py": {
+    "mtime": 1796316715.7457922,
+    "seen": 1796316892.723677,
+    "ast_hash": "69bf7da9eaa14f493f9add9f906d2664",
+    "semantic_hash": ""
+  },
+  "src/agent/question.py": {
+    "mtime": 1796316750.7882118,
+    "seen": 1796316892.7236779,
+    "ast_hash": "076174b3ae252efb105a451b13ebb855",
+    "semantic_hash": ""
+  },
+  "src/pipelines/decision_data_exchange.py": {
+    "mtime": 1796163304.702447,
+    "seen": 1796316892.723715,
+    "ast_hash": "e0a91052560ee0802e10dadabde04071",
+    "semantic_hash": ""
+  },
+  "src/pipelines/decision_reparse.py": {
+    "mtime": 1796163304.7028294,
+    "seen": 1796316892.7237172,
+    "ast_hash": "51cc2b9864c6c91d8a5277e85a94d0e5",
+    "semantic_hash": ""
+  },
+  "src/sources/galway/city/decision_documents.py": {
+    "mtime": 1796296597.157992,
+    "seen": 1796316892.7237298,
+    "ast_hash": "1ad71a341652a0adc2d5eae6b9745e68",
+    "semantic_hash": ""
+  },
+  "tests/integration/test_agent.py": {
+    "mtime": 1796301036.356342,
+    "seen": 1796316892.723743,
+    "ast_hash": "df335364a0e8131084b083f51248a0b4",
+    "semantic_hash": ""
+  },
+  "tests/integration/test_decision_data_exchange.py": {
+    "mtime": 1796163304.710949,
+    "seen": 1796316892.723746,
+    "ast_hash": "c2afb87c454e568d204960c6486b58ed",
+    "semantic_hash": ""
+  },
+  "tests/integration/test_decision_reparse.py": {
+    "mtime": 1796163304.7110467,
+    "seen": 1796316892.723746,
+    "ast_hash": "132c499fd12e6f61a0f49dacf580b7b6",
+    "semantic_hash": ""
+  },
+  "tests/unit/agent/__init__.py": {
+    "mtime": 1796230499.503314,
+    "seen": 1796316892.723756,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "tests/unit/agent/test_question.py": {
+    "mtime": 1796316810.6301162,
+    "seen": 1796316892.723757,
+    "ast_hash": "58f0a40a2f5d09e8b4bce22395e6a723",
+    "semantic_hash": ""
+  },
+  "tests/unit/sources/test_city_decision_documents.py": {
+    "mtime": 1796296696.7567382,
+    "seen": 1796316892.7237802,
+    "ast_hash": "ff01fcff211747f89e4ed8906d9a4fbe",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1796230498.8130734,
+    "seen": 1796316892.7237859,
+    "ast_hash": "be3700c8ba3f514956c8dbf3bf816f92",
+    "semantic_hash": ""
+  },
+  "docs/agent-demo.md": {
+    "mtime": 1796300287.055723,
+    "seen": 1796316892.7237918,
+    "ast_hash": "db4ab47d371576290b9ccc63ebd06d39",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/handoff/2026-11-04-decision-reasons-handoff.md": {
+    "mtime": 1796163304.675843,
+    "seen": 1796316892.7238002,
+    "ast_hash": "ea2e03526df755d729795325c221d350",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/handoff/2026-11-18-phase3-testing-guide.md": {
+    "mtime": 1796163304.6759834,
+    "seen": 1796316892.7238011,
+    "ast_hash": "87b3b177a1cb75ef336c93dd166c9706",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-01-agent-demo-followups.md": {
+    "mtime": 1796316843.7110395,
+    "seen": 1796316892.723812,
+    "ast_hash": "2b04d882a57702eb401596f12da2171e",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-03-export-and-charts.md": {
+    "mtime": 1796301366.2143998,
+    "seen": 1796316892.723812,
+    "ast_hash": "45237f10b44e704a633d18af49d0c1d7",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-03-shared-database-hosting.md": {
+    "mtime": 1796304399.0423772,
+    "seen": 1796316892.723813,
+    "ast_hash": "d14e2baa831eee9a2c5cdd24cd363d8e",
+    "semantic_hash": ""
+  },
+  "src/agent/demo.html": {
+    "mtime": 1796300151.0442624,
+    "seen": 1796316892.723819,
+    "ast_hash": "715c6b5b29a3edbc6b35b9a8746f79bb",
+    "semantic_hash": ""
+  },
+  "tests/fixtures/galway_city_doc_list.html": {
+    "mtime": 1796296663.0996256,
+    "seen": 1796316892.723827,
+    "ast_hash": "c6f8142a72fd4feb72f47f9095a3d04c",
     "semantic_hash": ""
   }
 }

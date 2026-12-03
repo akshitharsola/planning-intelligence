@@ -118,10 +118,20 @@ def answer_question(conn: Connection, text: str,
 
 def _next_prior(q: ParsedQuestion, result: dict) -> dict:
     app = result.get("application")
+    # For a single-application answer, q.decision may just reflect which kind of item the
+    # user asked to see on THIS application ("its conditions?" sets q.decision="CONDITIONAL"
+    # purely to pick refusal_reason vs. condition items), not a real decision filter. Carrying
+    # that forward as a scope filter wrongly turned "and what about 2025?" after a refused
+    # application's conditions follow-up into "applications granted with conditions in 2025"
+    # (confirmed live 2026-12-03). Drop it entirely rather than resurrect it from the
+    # application's own decision (which can be "UNCONDITIONAL"/"NO DECISION YET" -- not a
+    # value q.decision or Prior.decision are meant to hold, since those only ever mean
+    # REFUSED/CONDITIONAL for item-kind and list/count filtering elsewhere in this module).
+    decision = None if app else q.decision
     next_prior = {
         "ref": app["application_ref"] if app else q.refs[0] if q.refs else None,
         "authority": app["planning_authority"] if app else q.authority,
-        "decision": q.decision, "year": q.year, "month": q.month,
+        "decision": decision, "year": q.year, "month": q.month,
         "date_from": q.date_from, "date_to": q.date_to,
         "place": q.place, "topic_terms": q.topic_terms, "topic_groups": q.topic_groups,
     }

@@ -85,8 +85,13 @@ def merge_llm_filters(q: ParsedQuestion, out: dict) -> ParsedQuestion:
         # otherwise echo those words back as a fake topic, routing a plain count into the
         # reasons-text search branch instead (confirmed live: "how many refused in the last
         # 4 months?" -> topic ["refused","recent","applications"] -> wrong 0-result answer).
+        # Also reject the question's own place name (confirmed live: "how many were refused
+        # in Clifden?" -> topic ["clifden"] -> wrongly searched reason text for "clifden"
+        # instead of a plain place-filtered count), since the rules already captured it as
+        # q.place/upd["place"] -- it is not a second, independent subject to search text for.
+        place_words = {w.lower() for w in (q.place or "").split()} | {w.lower() for w in (upd.get("place") or "").split()}
         words = [w.lower() for w in topic if isinstance(w, str) and re.fullmatch(r"[A-Za-z\-]{3,30}", w)
-                 and w.lower() not in STOPWORDS][:3]
+                 and w.lower() not in STOPWORDS and w.lower() not in place_words][:3]
         if words:
             upd["topic_terms"] = words
             upd["topic_groups"] = [TOPIC_SYNONYMS.get(w, [w]) for w in words]

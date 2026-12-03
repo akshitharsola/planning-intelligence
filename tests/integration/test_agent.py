@@ -235,6 +235,27 @@ def test_followup_does_not_carry_scope_into_an_unrelated_new_question():
     assert second["parsed"]["year"] is None
 
 
+def test_followup_about_a_refused_apps_conditions_does_not_pollute_later_scope():
+    # Regression (confirmed live 2026-12-03): asking "its conditions?" about a REFUSED
+    # application sets q.decision="CONDITIONAL" purely to pick which item kind to show (it
+    # has none, since it was refused) -- that must not leak into next_prior.decision and then
+    # silently narrow an unrelated later question ("and what about 2025?") to "granted with
+    # conditions" results.
+    s = SessionLocal()
+    try:
+        _app(s, REFS[0], "REFUSED", when=date(2031, 6, 1))
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        first = answer_question(c, f"why was application {REFS[0]} refused?")
+        assert first["type"] == "application"
+        second = answer_question(c, "what about its conditions?", prior=_prior_from(first))
+        assert second["next_prior"]["decision"] is None
+        third = answer_question(c, "and what about 2025?", prior=_prior_from(second))
+    assert third["parsed"]["decision"] is None
+
+
 def test_followup_describe_more_in_detail_carries_scope_and_lists_reasons():
     s = SessionLocal()
     try:
