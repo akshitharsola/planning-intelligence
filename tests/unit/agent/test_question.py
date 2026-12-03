@@ -61,6 +61,21 @@ def test_llm_merge_adds_topic_when_rules_found_none():
     assert "septic" in merged.topic_groups[0]
 
 
+def test_llm_merge_never_fills_a_followups_unset_authority():
+    from src.agent.question import Prior
+
+    # Regression: a both-councils count ("refused last month") followed by "describe more
+    # in detail" has no authority of its own -- that None means "both councils", carried
+    # from the prior turn, not "unset, guess one". The LLM hallucinating a council here
+    # (e.g. from "Galway" in its own prompt context) must not silently narrow the scope
+    # the rules+prior merge deliberately left open.
+    prior = Prior(date_from="2026-10-01", date_to="2026-12-01")
+    q = parse_question("Can you describe more in detail, like what all were rejected and why?", prior=prior)
+    assert q.carried_filters  # sanity: this really is a carried-scope follow-up
+    merged = merge_llm_filters(q, {"council": "city", "decision": None, "year": None, "place": None, "topic": []})
+    assert merged.authority is None
+
+
 def test_ollama_interpreter_uses_json_response():
     calls = {}
 
@@ -147,6 +162,22 @@ def test_between_span_with_year():
 def test_between_span_without_year():
     req = parse_question("refused applications between March and June").date_range_request
     assert req.kind == "span" and req.span_from_year is None and req.span_to_year is None
+
+
+def test_in_detail_is_not_parsed_as_a_place():
+    # "describe more in detail" must not match PLACE_RE's "in <word>" pattern.
+    q = parse_question("Can you describe more in detail, like what all were rejected and why?")
+    assert q.place is None
+    assert q.decision == "REFUSED"
+
+
+def test_describe_more_in_detail_is_a_continuation_cue():
+    from src.agent.question import Prior
+
+    prior = Prior(date_from="2026-10-01", date_to="2026-12-01")
+    q = parse_question("Can you describe more in detail, like what all were rejected and why?", prior=prior)
+    assert q.date_from == "2026-10-01" and q.date_to == "2026-12-01"
+    assert "date_range" in q.carried_filters
 
 
 def test_bare_year_and_month_unaffected_by_range_detection():

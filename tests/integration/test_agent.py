@@ -235,6 +235,30 @@ def test_followup_does_not_carry_scope_into_an_unrelated_new_question():
     assert second["parsed"]["year"] is None
 
 
+def test_followup_describe_more_in_detail_carries_scope_and_lists_reasons():
+    s = SessionLocal()
+    try:
+        a = _app(s, REFS[0], "REFUSED", when=date(2031, 10, 15))
+        _doc(s, a, "800060", "validated", [("Detail followup test reason.", None)], "refusal_reason")
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        first = answer_question(c, "how many applications were refused in October 2031")
+        assert first["type"] == "count"
+        # "describe more in detail" has neither a pronoun cue nor an "and"/"what about"
+        # prefix, and "detail" must not be parsed as a place (regression: it was matching
+        # PLACE_RE's "in <word>" pattern) -- this should read as a continuation of the
+        # same (decision, date range) scope, now asking for the itemised reasons.
+        second = answer_question(
+            c, "Can you describe more in detail, like what all were rejected and why?", prior=_prior_from(first)
+        )
+    assert second["type"] == "reasons_list"
+    assert second["is_followup"] is True
+    assert second["parsed"]["place"] is None
+    assert REFS[0] in [x["application_ref"] for x in second["results"]]
+
+
 def _prior_from(result: dict) -> "Prior":
     from src.agent.question import Prior
     return Prior(**result["next_prior"])

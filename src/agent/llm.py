@@ -53,19 +53,29 @@ def make_ollama_interpreter(base_url: Optional[str] = None, model: Optional[str]
 
 
 def merge_llm_filters(q: ParsedQuestion, out: dict) -> ParsedQuestion:
-    """Fill only what the rules left empty, and only with values that pass validation."""
+    """Fill only what the rules left empty, and only with values that pass validation.
+
+    A question that is itself a follow-up (carried_ref or carried_filters from a prior
+    turn) never gets a council/place/decision/year/topic from the LLM: the rules already
+    decided this question's scope is "whatever the prior turn had" -- an authority left
+    None there means "both councils", not "unset, guess one" -- so the LLM filling it in
+    from vague wording would silently narrow scope the rules+prior merge deliberately left
+    open (e.g. "describe more in detail" after a both-councils count wrongly narrowing to
+    one council the LLM hallucinated from context).
+    """
+    is_followup = q.carried_ref or bool(q.carried_filters)
     upd = {}
     dec = out.get("decision")
-    if not q.decision and dec in ("REFUSED", "CONDITIONAL"):
+    if not q.decision and not is_followup and dec in ("REFUSED", "CONDITIONAL"):
         upd["decision"] = dec
     year = out.get("year")
-    if not q.year and isinstance(year, int) and 2000 <= year <= 2035:
+    if not q.year and not is_followup and isinstance(year, int) and 2000 <= year <= 2035:
         upd["year"] = year
     place = out.get("place")
-    if not q.place and isinstance(place, str) and re.fullmatch(r"[A-Za-zÁÉÍÓÚáéíóú'’ \-]{2,40}", place.strip()):
+    if not q.place and not is_followup and isinstance(place, str) and re.fullmatch(r"[A-Za-zÁÉÍÓÚáéíóú'’ \-]{2,40}", place.strip()):
         upd["place"] = place.strip()
     council = out.get("council")
-    if not q.authority and council in ("county", "city"):
+    if not q.authority and not is_followup and council in ("county", "city"):
         upd["authority"] = COUNTY if council == "county" else CITY
     topic = out.get("topic")
     if not q.topic_terms and isinstance(topic, list):

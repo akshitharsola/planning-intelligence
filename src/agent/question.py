@@ -16,7 +16,8 @@ STOPWORDS = set(
     what which who whom whose why how when where show me list give tell find any all some
     there their this that these those it its i we you my our your please can could would should
     many much number count total planning application applications app apps ref reference
-    permission permissions decision decisions decided status details info information
+    permission permissions decision decisions decided status detail details info information
+    describe description explain explanation
     galway county city council co year years since during between from than more most
     reason reasons refused refusal refusals rejected reject rejection turned down granted grant
     grants approved approval approve conditions condition conditional
@@ -108,7 +109,12 @@ PRONOUN_CUE_RE = re.compile(
     r"(?:its?\b|that one\b|this one\b)"
     r"|\bthe same (?:one|application)\b", re.I
 )
-CONTINUATION_PREFIX_RE = re.compile(r"^\s*(?:and|but|also|what about|how about)\b", re.I)
+CONTINUATION_PREFIX_RE = re.compile(
+    r"^\s*(?:and|but|also|what about|how about)\b"
+    r"|\b(?:more (?:detail|details|info|information)|in detail|tell me more|describe more|"
+    r"elaborate|can you (?:describe|explain|tell me) more)\b",
+    re.I,
+)
 
 
 @dataclass
