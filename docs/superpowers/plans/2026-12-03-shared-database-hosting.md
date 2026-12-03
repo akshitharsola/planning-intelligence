@@ -90,9 +90,9 @@ cadence is reliably more often than weekly.
       string. Supports `--dry-run` to show local row counts without writing anything.
 - [ ] Refresh cadence: still manual, as recommended for now (run `python scripts/push_snapshot.py`
       after a local ingestion run looks right). Not yet wired into `run_weekly_ingestion.sh`.
-- [ ] Document the flow for teammates: how to get their own `.env` pointing at the Neon connection
-      string (ask the owner for it — it's a real credential, not committed anywhere), and what
-      "stale until the next push" means in practice.
+- [x] Document the flow for teammates: `docs/teammate-shared-database-setup.md` — how to get the
+      Neon connection string, set `.env`, skip `docker compose up -d`/`alembic upgrade head`/
+      `start_stack.sh`, and what "stale until the next push" means in practice.
 
 ## What changes for the apps themselves
 

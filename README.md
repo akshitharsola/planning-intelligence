@@ -42,6 +42,10 @@ POSIX exec bit) — just run `git config core.hooksPath .githooks`. Git for
 Windows ships Git Bash, which runs the hook's `#!/usr/bin/env bash` script
 as-is.
 
+**Teammates:** if you want to query the real shared data instead of running
+your own ingestion, skip the Docker/Alembic steps above — see
+`docs/teammate-shared-database-setup.md` instead.
+
 ## Running tests
 
 ```bash
