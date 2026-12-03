@@ -8,7 +8,7 @@ import logging
 import random
 import subprocess
 import time
-from typing import Optional
+from typing import Optional, Protocol
 from sqlalchemy.orm import Session
 
 from src.core.models.decision_document import DecisionDocument
@@ -20,9 +20,18 @@ from src.parsers.decision_notice.extractor import (
     has_text_layer,
     parse_notice,
 )
-from src.sources.galway.decision_documents import CountyDocFetcher, DocLink, list_decision_docs
+from src.sources.galway.decision_documents import DocLink
 
 logger = logging.getLogger(__name__)
+
+
+class DocFetcher(Protocol):
+    """Interface shared by CountyDocFetcher and CityDocFetcher."""
+
+    def fetch_list(self, ref: str) -> str: ...
+    def list_decision_docs(self, html: str, ref: str) -> list[DocLink]: ...
+    def fetch_pdf(self, link: DocLink) -> Optional[bytes]: ...
+    def fetch_eplanning_condition_count(self, ref: str) -> Optional[int]: ...
 
 
 @dataclass
@@ -61,7 +70,7 @@ def extract_pdf_layout_text(pdf_bytes: bytes) -> tuple[str, int]:
 
 def ingest_application(
     session: Session,
-    fetcher: CountyDocFetcher,
+    fetcher: DocFetcher,
     application: DHLGHApplication,
     dry_run: bool = False,
     skip_known: bool = False,
@@ -85,7 +94,7 @@ def ingest_application(
     if not html:
         return result
 
-    links = list_decision_docs(html, application.application_ref)
+    links = fetcher.list_decision_docs(html, application.application_ref)
     if not links:
         return result
 
@@ -248,7 +257,7 @@ def ingest_application(
 
 def ingest_authority(
     session: Session,
-    fetcher: CountyDocFetcher,
+    fetcher: DocFetcher,
     authority: str = "Galway County Council",
     from_date: Optional[date] = None,
     since_year: Optional[int] = None,

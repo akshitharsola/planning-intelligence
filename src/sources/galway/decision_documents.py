@@ -163,6 +163,9 @@ class CountyDocFetcher:
                 return None
         return None
 
+    def list_decision_docs(self, html: str, ref: str) -> list[DocLink]:
+        return list_decision_docs(html, ref)
+
     def fetch_list(self, ref: str) -> str:
         """Fetch the HTML document list page for an application ref.
 

@@ -10,6 +10,7 @@ from src.core.models.decision_item import DecisionItem
 from src.core.models.dhlgh_application import DHLGHApplication
 from src.pipelines.decision_documents import IngestResult, ingest_application, ingest_authority
 from src.sources.galway.decision_documents import DocLink
+from src.sources.galway.decision_documents import list_decision_docs as county_list_decision_docs
 
 SPIKE_PDFS_DIR = Path(
     "/private/tmp/claude-501/-Users-akshitharsola-Documents-AiAgentic/6df0c992-c82b-4cdc-b4d0-d1ca911e909c/scratchpad/poc/pdfs_county"
@@ -64,6 +65,9 @@ class FakeCountyDocFetcher:
             for link, _ in links
         )
         return f"<table>{html_rows}</table>"
+
+    def list_decision_docs(self, html: str, ref: str) -> list[DocLink]:
+        return county_list_decision_docs(html, ref)
 
     def fetch_pdf(self, link: DocLink) -> bytes | None:
         self.pdf_fetch_counts[link.council_doc_id] = self.pdf_fetch_counts.get(link.council_doc_id, 0) + 1

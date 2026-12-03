@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.core.db.session import SessionLocal
 from src.pipelines.decision_documents import ingest_authority
+from src.sources.galway.city.decision_documents import CityDocFetcher
 from src.sources.galway.decision_documents import CountyDocFetcher
 
 logging.basicConfig(
@@ -109,7 +110,7 @@ def main():
         refs_list = [r.strip() for r in args.refs.split(",") if r.strip()]
 
     session = SessionLocal()
-    fetcher = CountyDocFetcher()
+    fetcher = CityDocFetcher() if "city" in args.authority.lower() else CountyDocFetcher()
 
     try:
         result = ingest_authority(
