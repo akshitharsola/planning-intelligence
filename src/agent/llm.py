@@ -13,7 +13,7 @@ from typing import Optional
 
 import requests
 
-from src.agent.question import COUNTY, CITY, TOPIC_SYNONYMS, ParsedQuestion
+from src.agent.question import COUNTY, CITY, STOPWORDS, TOPIC_SYNONYMS, ParsedQuestion
 
 PROMPT = """You turn questions about Galway planning applications into JSON search filters.
 Return ONLY a JSON object with these keys (use null when not mentioned):
@@ -79,7 +79,14 @@ def merge_llm_filters(q: ParsedQuestion, out: dict) -> ParsedQuestion:
         upd["authority"] = COUNTY if council == "county" else CITY
     topic = out.get("topic")
     if not q.topic_terms and isinstance(topic, list):
-        words = [w.lower() for w in topic if isinstance(w, str) and re.fullmatch(r"[A-Za-z\-]{3,30}", w)][:3]
+        # Reject words already covered by decision/count/noise vocabulary (STOPWORDS
+        # includes "refused", "applications", "recent", etc.) -- a small local model asked
+        # for "subject keywords" on a plain count/decision question with no real topic will
+        # otherwise echo those words back as a fake topic, routing a plain count into the
+        # reasons-text search branch instead (confirmed live: "how many refused in the last
+        # 4 months?" -> topic ["refused","recent","applications"] -> wrong 0-result answer).
+        words = [w.lower() for w in topic if isinstance(w, str) and re.fullmatch(r"[A-Za-z\-]{3,30}", w)
+                 and w.lower() not in STOPWORDS][:3]
         if words:
             upd["topic_terms"] = words
             upd["topic_groups"] = [TOPIC_SYNONYMS.get(w, [w]) for w in words]

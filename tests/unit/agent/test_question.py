@@ -39,6 +39,14 @@ def test_filler_words_are_not_topics():
     assert q.topic_terms == ["road", "safety"]
 
 
+def test_time_unit_words_are_not_topics():
+    # Regression (confirmed live 2026-12-03): "weeks"/"days" were missing from STOPWORDS, so
+    # "how many granted in the last 2 weeks?" picked up topic_terms=["weeks"] and wrongly
+    # routed a plain count into the reasons-text search branch.
+    assert parse_question("how many granted in the last 2 weeks?").topic_terms == []
+    assert parse_question("refusals in the past 10 days").topic_terms == []
+
+
 def test_help():
     assert parse_question("help").is_help
 
@@ -59,6 +67,16 @@ def test_llm_merge_adds_topic_when_rules_found_none():
     merged = merge_llm_filters(q, {"topic": ["Wastewater"]})
     assert merged.topic_terms == ["wastewater"]
     assert "septic" in merged.topic_groups[0]
+
+
+def test_llm_merge_rejects_decision_vocabulary_as_topic():
+    # Regression (confirmed live 2026-12-03): "how many refused in the last 4 months?" has no
+    # real subject, but the small local model answered "topic": ["refused","recent","applications"]
+    # for the prompt's "subject keywords" field anyway. Accepting that routed a plain count into
+    # the reasons-text search branch, which returned a false "0 matches" instead of the real count.
+    q = parse_question("how many refused in the last 4 months?")
+    merged = merge_llm_filters(q, {"topic": ["refused", "recent", "applications"], "count": True})
+    assert merged.topic_terms == []
 
 
 def test_llm_merge_never_fills_a_followups_unset_authority():

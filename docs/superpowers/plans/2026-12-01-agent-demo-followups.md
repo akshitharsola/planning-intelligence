@@ -32,20 +32,42 @@
 
 ## Part B — Relative and range dates
 
+**Status: Implemented.** `question.py` has `DateRangeRequest`/`resolve_date_range` covering
+`last_n` (day/week/month/year), `since <month>`/`since <year>` (open-ended), and
+`between <month> and <month>` (with optional years) — fully wired through `agent.py` (anchored
+to `data.latest_decision_date()`, falling back to wall-clock) and `data.py`'s `_filters()`. The
+resolved range is always stated back in the answer (`_format_range`), and an unresolvable phrase
+returns a `not_found`-style clarify response rather than silently dropping the filter. Covered by
+`tests/unit/agent/test_question.py` (all three kinds, carry-over, edge cases) and
+`tests/integration/test_agent.py`.
+
+Two real bugs found and fixed while live-verifying this on 2026-12-03 (not caught by the existing
+unit tests, since both only show up once the Ollama interpreter is in the loop):
+1. `merge_llm_filters()` let the LLM's "topic" output through unfiltered. The small local model
+   (`qwen2.5:3b`), asked for "subject keywords," answered `["refused","recent","applications"]` for
+   a plain count question with no real subject — those words then routed the question into the
+   reasons-text search branch instead of a plain decision count, returning a false "0 matches."
+   Fixed by rejecting any LLM-proposed topic word already in `question.py`'s `STOPWORDS`.
+2. `STOPWORDS` was missing `week`/`weeks`/`day`/`days`/`past` — "how many granted in the last 2
+   weeks?" picked up `topic_terms=["weeks"]` for the same reason. Added to `STOPWORDS`.
+
+Both are regression-tested in `test_question.py`
+(`test_llm_merge_rejects_decision_vocabulary_as_topic`, `test_time_unit_words_are_not_topics`).
+
 **Problem (confirmed 2026-12-01):** `question.py`'s `STOPWORDS` set explicitly includes `last`, `month`, `months`, `since`, `during`, `between`, `year`, `years` — these are stripped as noise, not parsed. Only a single absolute 4-digit year (`YEAR_RE`) and a single absolute month name (`MONTH_RE`) are ever extracted. `ParsedQuestion.year`/`.month` are each one optional int; there is no date-range field anywhere in `question.py`, `agent.py`, or `data.py`.
 
 **Confirmed failure mode:** "tell me about refusals for last 4 months" parses to `decision=REFUSED, year=None, month=None` — then `agent.py`'s reasons-list branch and `data._filters` apply *no date bound at all*, so the answer silently covers every refusal ever recorded (County + City) instead of a 4-month window. This is a correctness risk, not just a missing nice-to-have: the user can reasonably believe they're seeing a recent slice when they're seeing everything.
 
-- [ ] Add range extraction to `question.py`: a new `ParsedQuestion.date_from` / `date_to` (or a single `(start, end)` tuple), populated by:
-  - "last N months/weeks/days" (relative to "now" — define what "now" means given the data's real currency, e.g. latest `decision_date` in the DB, not wall-clock, since DHLGH data has its own lag)
+- [x] Add range extraction to `question.py`: `ParsedQuestion.date_from` / `date_to`, populated by:
+  - "last N months/weeks/days" (relative to "now" — anchored to the latest `decision_date` in the DB, not wall-clock, since DHLGH data has its own lag)
   - "since <month>" / "since <year>" (open-ended range)
   - "between <month/year> and <month/year>"
-  - Keep existing single-year/single-month behavior as a special case of the new range (a bare year becomes `date_from=Jan 1, date_to=Jan 1 next year`), so one code path serves both
-- [ ] Update `data.py`'s `_filters()` to take a range instead of (or in addition to) `year`/`month`, and update every caller (`search_items`, `list_applications`, `count_by_decision`, `items_for_scope`, `latest_year_for_month`)
-- [ ] Update `agent.py`'s `_scope()` message-building so the rendered answer states the actual resolved date range back to the user (important: this is the fix for the silent-no-filter failure — even if parsing a phrase imperfectly, the answer must say what window it actually used)
-- [ ] If a time phrase is present but cannot be resolved to a concrete range, return a `not_found`/clarify-style response naming the problem, instead of silently dropping the filter (apply this defensively even during rollout of the above, as a stopgap for phrasings not yet covered)
-- [ ] Tests: extend `tests/unit/agent/test_question.py` with range cases; extend `tests/integration/test_agent.py` to confirm a range question only returns matches inside the range (not the whole table)
-- [ ] Update `docs/agent-demo.md` examples/limits section
+  - Bare single-year/single-month behavior kept as-is, orthogonal to the new range fields
+- [x] Update `data.py`'s `_filters()` to take `date_from`/`date_to` alongside `year`/`month`, and update every caller (`search_items`, `list_applications`, `count_by_decision`, `items_for_scope`)
+- [x] Update `agent.py` so the rendered answer states the actual resolved date range back to the user (`_format_range`, `period_note`)
+- [x] Unresolvable time phrase returns a `not_found`/clarify-style response naming the problem, instead of silently dropping the filter
+- [x] Tests: `tests/unit/agent/test_question.py` range cases (all three kinds + carry-over + edge cases); `tests/integration/test_agent.py`
+- [ ] Update `docs/agent-demo.md` examples/limits section (next step)
 
 **Review focus:** "last 4 months" anchored to wall-clock time will drift from what the data actually covers (DHLGH feed has its own lag, decision-reasons coverage is 2025-2026 only) — decide and document what "now" means for this feature before implementing, so an owner reviewing output isn't surprised by an empty or stale-looking range.
 
@@ -61,6 +83,6 @@
 
 ## Open questions for the owner
 
-- Client-side vs. server-side conversation state for Part A.
-- What "now" means for relative dates in Part B (wall-clock vs. latest ingested `decision_date`).
-- Whether an unparseable time phrase should block the answer (clarify) or degrade to "no date filter" with an explicit warning in the response — current recommendation is to block/warn, never silently drop.
+- Client-side vs. server-side conversation state for Part A. (Still open — Part A not started.)
+- ~~What "now" means for relative dates in Part B~~ — resolved: anchored to latest ingested `decision_date`, wall-clock fallback.
+- ~~Whether an unparseable time phrase should block or degrade silently~~ — resolved: blocks with a clarify-style message, never silently drops.

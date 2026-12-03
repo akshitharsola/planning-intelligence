@@ -25,7 +25,8 @@ STOPWORDS = set(
     mention mentions mentioning apply applies applied relating related regarding concerning involving
     contain contains containing say says said mentioned recent latest
     january february march april may june july august september october november december
-    jan feb mar apr jun jul aug sep sept oct nov dec month months last tell
+    jan feb mar apr jun jul aug sep sept oct nov dec month months last past tell
+    week weeks day days
     s t""".split()
 )
 
