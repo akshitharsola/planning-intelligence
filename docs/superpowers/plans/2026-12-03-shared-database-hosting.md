@@ -6,8 +6,29 @@ cannot query it; nothing deployed can reach it; if this machine is off, there is
 how to give the data a real, shared home — without taking on ongoing hosting cost for the scraping
 itself.
 
-**Status:** Not started. Written after the owner asked where the data physically lives, having
-noticed the demo only works locally.
+**Status:** Implemented 2026-12-03. Neon project created (`planning-intelligence`, AWS eu-west-2
+London, free tier), schema migrated via `alembic upgrade head` against it, PostGIS enabled, and
+`scripts/push_snapshot.py` written and run successfully — full parity confirmed against local
+(`dhlgh_applications` 22,971, `decision_documents` 5,017, `decision_items` 30,878 rows, each
+matching local exactly). The demo agent was run directly against the Neon connection string and
+returned correct answers, proving the hosted copy is independently queryable.
+
+Two real bugs surfaced and fixed while building the push script, both worth knowing about for
+anyone writing a similar cross-database ORM copy:
+1. `session.expunge(row)` alone does **not** make a fetched-from-elsewhere ORM object insertable
+   on a different session — it still carries its primary key, so SQLAlchemy treats it as a
+   "persistent, unchanged" object and `bulk_save_objects` silently no-ops it (no error, no
+   warning, just a commit with no INSERT issued). `sqlalchemy.orm.make_transient()` after
+   `expunge()` is required to reset that state.
+2. A `GENERATED ALWAYS AS (...)` column (`decision_items.search_vector`, a computed `tsvector`)
+   cannot be given an explicit value on INSERT at all — Postgres rejects it outright. The fetched
+   ORM row still carries whatever value it had on the source side, so that attribute must be
+   explicitly cleared (set to `None`) before re-inserting, letting the destination compute its
+   own value the same way the source did.
+
+The Neon CLI, Claude Code skills, and MCP server were also installed and authenticated this
+session (`neon --version` 9.12.4, signed in, `neon-postgres` plugin installed at user scope — see
+https://neon.com/prompts/agent-setup.md for the setup flow used).
 
 ## The owner's explicit design choice (2026-12-03)
 
@@ -54,26 +75,24 @@ cadence is reliably more often than weekly.
 
 ## How the "push a snapshot" refresh actually works
 
-- [ ] Decide refresh mechanism: `pg_dump` (schema + data) from the local Postgres, `pg_restore`
-      (or `psql < dump.sql`) into the cloud target. This is a standard, well-understood Postgres
-      operation — no custom tooling needed, just a documented command and a place to run it from
-      (locally, by hand or via a small script, triggered manually after a local ingestion run)
-- [ ] Decide refresh granularity: **full replace** (drop/recreate everything from a fresh dump
-      each time — simplest, guarantees the cloud copy exactly matches local, but briefly
-      unavailable mid-restore) vs. **incremental sync** (only push rows changed since last push —
-      more code, no downtime, but needs a way to track what's new, e.g. a `synced_at` column or
-      comparing `ingested_files`/watermark state). Recommend starting with full replace given the
-      database's small size (158MB restores in seconds, not minutes) — revisit only if downtime
-      during a refresh becomes a real problem
-- [ ] Write the actual refresh script (e.g. `scripts/push_snapshot.sh`): `pg_dump` from
-      `$DATABASE_URL` (local), restore into a new `$CLOUD_DATABASE_URL` env var — never hardcode
-      either connection string in a committed file
-- [ ] Decide refresh cadence: manual (owner runs the script after checking local ingestion looks
-      right) vs. a simple reminder/checklist step added to `run_weekly_ingestion.sh`'s existing
-      weekly cadence. Recommend manual for now, given "going live" isn't happening yet — automate
-      once there's an actual live audience depending on freshness
-- [ ] Document the whole flow in `docs/` (where `DATABASE_URL` vs. the cloud target differ, how to
-      run a refresh, what "stale until the next push" means for anyone using the hosted copy)
+- [x] Refresh mechanism: no `pg_dump`/`pg_restore` available on this machine, so
+      `scripts/push_snapshot.py` does the equivalent in pure Python/SQLAlchemy instead — read
+      every row from the local engine via the existing ORM models, write them to the cloud engine.
+      Works identically for this project's purposes; see the two bugs noted above if reusing this
+      pattern elsewhere.
+- [x] Refresh granularity: **full replace**, as recommended. Each run truncates all three synced
+      tables on the cloud side (`RESTART IDENTITY CASCADE`, children before parents) and
+      re-inserts everything from local. Confirmed fast enough in practice: the full ~59,000-row
+      push (22,971 + 5,017 + 30,878) completes in well under a minute.
+- [x] `scripts/push_snapshot.py` written (Python, not a shell script as originally sketched —
+      `pg_dump`/`psql` aren't installed on this machine, and the ORM-based approach needed no new
+      dependency). Reads `CLOUD_DATABASE_URL` from `.env`; never hardcodes either connection
+      string. Supports `--dry-run` to show local row counts without writing anything.
+- [ ] Refresh cadence: still manual, as recommended for now (run `python scripts/push_snapshot.py`
+      after a local ingestion run looks right). Not yet wired into `run_weekly_ingestion.sh`.
+- [ ] Document the flow for teammates: how to get their own `.env` pointing at the Neon connection
+      string (ask the owner for it — it's a real credential, not committed anywhere), and what
+      "stale until the next push" means in practice.
 
 ## What changes for the apps themselves
 
