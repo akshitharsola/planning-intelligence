@@ -90,8 +90,18 @@ def merge_llm_filters(q: ParsedQuestion, out: dict) -> ParsedQuestion:
         # instead of a plain place-filtered count), since the rules already captured it as
         # q.place/upd["place"] -- it is not a second, independent subject to search text for.
         place_words = {w.lower() for w in (q.place or "").split()} | {w.lower() for w in (upd.get("place") or "").split()}
+        # Also require the word to actually appear in the question's own text. The prompt's
+        # own instructions give example topic words ("road", "safety", "wastewater") -- a small
+        # local model asked for "subject keywords" on a question with no real topic at all can
+        # echo one of ITS OWN PROMPT'S examples back as a fake topic rather than admit there is
+        # none (confirmed live 2026-12-03: "Tell me all about refused and accepted application
+        # for last 2 months!" -> topic ["wastewater","road","safety"], none of which the user
+        # ever typed, wrongly routing a plain list request into a reasons-text search). A
+        # genuine topic question is always quoting words the user actually wrote.
+        text_words = set(re.findall(r"[a-z\-]+", q.text.lower()))
         words = [w.lower() for w in topic if isinstance(w, str) and re.fullmatch(r"[A-Za-z\-]{3,30}", w)
-                 and w.lower() not in STOPWORDS and w.lower() not in place_words][:3]
+                 and w.lower() not in STOPWORDS and w.lower() not in place_words
+                 and w.lower() in text_words][:3]
         if words:
             upd["topic_terms"] = words
             upd["topic_groups"] = [TOPIC_SYNONYMS.get(w, [w]) for w in words]

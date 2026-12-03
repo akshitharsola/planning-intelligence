@@ -13,14 +13,14 @@ CITY = "Galway City Council"
 # for date-range parsing and must stay visible to RANGE_RE / SINCE_RE / SPAN_RE.
 STOPWORDS = set(
     """a an the of for to in on at by with about and or is are was were be been being do does did
-    what which who whom whose why how when where show me list give tell find any all some
+    what which who whom whose why how when where show me list give tell find any all some want wants
     there their this that these those it its i we you my our your please can could would should
     many much number count total planning application applications app apps ref reference
     permission permissions decision decisions decided status detail details info information
     describe description explain explanation statistics statistic stats breakdown summary
     galway county city council co year years since during between from than more most
     reason reasons refused refusal refusals rejected reject rejection turned down granted grant
-    grants approved approval approve conditions condition conditional
+    grants approved approval approve accepted accept conditions condition conditional
     near around within get got have has had give given also only just like such
     mention mentions mentioning apply applies applied relating related regarding concerning involving
     contain contains containing say says said mentioned recent latest
@@ -54,6 +54,8 @@ class ParsedQuestion:
     authority: Optional[str] = None
     year: Optional[int] = None
     decision: Optional[str] = None  # "REFUSED" | "CONDITIONAL"
+    decisions: list[str] = field(default_factory=list)  # set instead of `decision` when the
+    # question asks for more than one decision at once ("refused and accepted applications")
     place: Optional[str] = None
     topic_terms: list[str] = field(default_factory=list)  # words as asked, for display
     topic_groups: list[list[str]] = field(default_factory=list)  # each word with its synonyms
@@ -76,6 +78,7 @@ class ParsedQuestion:
     def as_dict(self) -> dict:
         return {
             "refs": self.refs, "authority": self.authority, "year": self.year, "decision": self.decision,
+            "decisions": self.decisions,
             "month": self.month, "place": self.place, "topic_terms": self.topic_terms, "wants_count": self.wants_count,
             "wants_reasons": self.wants_reasons, "wants_conditions": self.wants_conditions,
             "date_from": self.date_from, "date_to": self.date_to,
@@ -91,6 +94,7 @@ class Prior:
     ref: Optional[str] = None
     authority: Optional[str] = None
     decision: Optional[str] = None
+    decisions: list[str] = field(default_factory=list)
     year: Optional[int] = None
     month: Optional[int] = None
     date_from: Optional[str] = None
@@ -233,10 +237,19 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
     if years:
         q.year = years[0]
 
-    if re.search(r"\brefus|\breject|\bturned down|\bdenied|\bwhy\b", low):
-        q.decision = "REFUSED" if not re.search(r"\bcondition", low) else None
-    if re.search(r"\bgrant|\bapprov|\bconditions?\b|\bpermitted\b", low) and not re.search(r"\brefus|\breject", low):
+    wants_refused = bool(re.search(r"\brefus|\breject|\bturned down|\bdenied", low))
+    wants_granted = bool(re.search(r"\bgrant|\bapprov|\baccept|\bpermitted\b", low))
+    wants_conditional_only = bool(re.search(r"\bcondition", low)) and not wants_granted
+    if wants_refused and wants_granted:
+        # Both decision vocabularies named together ("refused and accepted applications",
+        # "refused or granted") -- a real request for both, not one cancelling the other.
+        q.decisions = ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+    elif wants_refused:
+        q.decision = "REFUSED" if not wants_conditional_only else None
+    elif wants_granted or wants_conditional_only:
         q.decision = "CONDITIONAL"
+    elif re.search(r"\bwhy\b", low):
+        q.decision = "REFUSED"
     q.wants_reasons = bool(re.search(r"\bwhy\b|\breasons?\b|\brefus|\breject", low))
     q.wants_conditions = bool(re.search(r"\bconditions?\b", low))
     q.wants_count = bool(re.search(
@@ -305,8 +318,8 @@ def _apply_prior(q: ParsedQuestion, t: str, prior: Prior) -> None:
     if not is_continuation or q.refs:
         return
 
-    if q.decision is None and prior.decision:
-        q.decision = prior.decision
+    if q.decision is None and not q.decisions and (prior.decision or prior.decisions):
+        q.decision, q.decisions = prior.decision, list(prior.decisions)
         q.carried_filters.append("decision")
     if q.year is None and q.month is None and q.date_range_request is None and not (q.date_from or q.date_to):
         if prior.date_from or prior.date_to:

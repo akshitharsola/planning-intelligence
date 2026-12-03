@@ -128,10 +128,11 @@ def _next_prior(q: ParsedQuestion, result: dict) -> dict:
     # value q.decision or Prior.decision are meant to hold, since those only ever mean
     # REFUSED/CONDITIONAL for item-kind and list/count filtering elsewhere in this module).
     decision = None if app else q.decision
+    decisions = [] if app else q.decisions
     next_prior = {
         "ref": app["application_ref"] if app else q.refs[0] if q.refs else None,
         "authority": app["planning_authority"] if app else q.authority,
-        "decision": decision, "year": q.year, "month": q.month,
+        "decision": decision, "decisions": decisions, "year": q.year, "month": q.month,
         "date_from": q.date_from, "date_to": q.date_to,
         "place": q.place, "topic_terms": q.topic_terms, "topic_groups": q.topic_groups,
     }
@@ -193,6 +194,9 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                     "note": "Counted from checked reasons and conditions (Galway County and City, 2026).", "counts": {"matching applications": total}}
         counts = data.count_by_decision(conn, q.authority, q.year, q.place, month=q.month, date_from=q.date_from, date_to=q.date_to)
         where = "" if q.authority else " across Galway County and City councils"
+        if q.decisions:
+            n = sum(counts.get(d, 0) for d in q.decisions)
+            return {"type": "count", "message": f"{n:,} applications were refused or granted{_scope(q)}{where}.", "counts": counts, "note": period_note}
         if q.decision:
             n = counts.get(q.decision, 0)
             label = {"REFUSED": "refused", "CONDITIONAL": "granted with conditions"}[q.decision]
@@ -224,8 +228,8 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
         note = " ".join(n for n in [period_note, "Reasons and conditions cover Galway County and City decisions from 2026." if with_text < total else None] if n)
         return {"type": "reasons_list", "message": msg, "note": note or None, "results": rows, "total": total}
 
-    if q.decision or q.year or q.month or q.place or q.authority or q.date_from or q.date_to:
-        total, rows = data.list_applications(conn, q.authority, q.year, q.decision, q.place, month=q.month,
+    if q.decision or q.decisions or q.year or q.month or q.place or q.authority or q.date_from or q.date_to:
+        total, rows = data.list_applications(conn, q.authority, q.year, q.decisions or q.decision, q.place, month=q.month,
                                              date_from=q.date_from, date_to=q.date_to)
         return {"type": "list", "message": f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (Galway County and City)'}. The most recent are listed below.", "note": period_note, "results": rows, "total": total}
 
@@ -244,7 +248,8 @@ def export_rows(conn: Connection, scope: Prior, response_type: str) -> tuple[str
     per reason/condition item, for search/reasons_list scopes where the point is the quoted
     text). A count-only answer has no rows to export -- the caller should not offer this
     endpoint for a "count"/"help"/"not_found"/"clarify"/"application" response type."""
-    authority, decision, place = scope.authority, scope.decision, scope.place
+    authority, place = scope.authority, scope.place
+    decision = scope.decisions or scope.decision
     year, month = scope.year, scope.month
     date_from, date_to = scope.date_from, scope.date_to
     kind = None
@@ -290,7 +295,9 @@ def _format_range(date_from: Optional[str], date_to: Optional[str]) -> str:
 
 def _scope(q: ParsedQuestion) -> str:
     parts = []
-    if q.decision and not q.wants_count and not q.topic_terms:
+    if q.decisions and not q.wants_count and not q.topic_terms:
+        parts.append("refused or granted")
+    elif q.decision and not q.wants_count and not q.topic_terms:
         parts.append({"REFUSED": "refused", "CONDITIONAL": "granted with conditions"}[q.decision])
     if q.place:
         parts.append(f"in {q.place}")

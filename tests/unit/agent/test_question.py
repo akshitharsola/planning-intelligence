@@ -74,11 +74,23 @@ def test_llm_merge_only_fills_gaps_and_validates():
     assert merged.wants_count is True
 
 
-def test_llm_merge_adds_topic_when_rules_found_none():
-    q = parse_question("refused 2026")
+def test_llm_merge_adds_topic_when_the_word_is_in_the_question_text():
+    q = parse_question("refusals about wastewater 2026")
     merged = merge_llm_filters(q, {"topic": ["Wastewater"]})
     assert merged.topic_terms == ["wastewater"]
     assert "septic" in merged.topic_groups[0]
+
+
+def test_llm_merge_rejects_a_topic_word_the_user_never_typed():
+    # Confirmed live 2026-12-03: the LLM prompt's own example topic words ("road", "safety",
+    # "wastewater") got echoed back as a hallucinated topic on a question that never mentioned
+    # them at all ("Tell me all about refused and accepted application for last 2 months!" ->
+    # topic ["wastewater","road","safety"]), wrongly routing a plain list request into a
+    # reasons-text search with zero real matches for those words. A real topic question always
+    # quotes words the user actually wrote.
+    q = parse_question("refused 2026")
+    merged = merge_llm_filters(q, {"topic": ["Wastewater"]})
+    assert merged.topic_terms == []
 
 
 def test_llm_merge_rejects_decision_vocabulary_as_topic():
@@ -300,3 +312,34 @@ def test_resolve_span_rejects_end_before_start_same_year():
     date_from, date_to, err = resolve_date_range(req, date(2026, 11, 20))
     assert date_from is None and date_to is None
     assert "end month before its start month" in err
+
+
+def test_refused_and_accepted_sets_decisions_not_decision():
+    # Confirmed live 2026-12-03: "refused and accepted" used to collapse to decision=None with
+    # "accepted"/"want" leaking into topic_terms (STOPWORDS had no "accepted"/"want"), producing
+    # a bogus zero-result full-text search instead of a combined refused+granted list.
+    q = parse_question("Tell me all about refused and accepted application for last 2 months!")
+    assert q.decision is None
+    assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+    assert q.topic_terms == []
+
+
+def test_want_list_of_refused_and_accepted_does_not_leak_want_as_topic():
+    q = parse_question("I want list of refused and accepted applications for last 2 months!")
+    assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+    assert q.topic_terms == []
+
+
+def test_single_decision_wording_is_unaffected_by_decisions_support():
+    assert parse_question("Why was application 2660494 refused?").decisions == []
+    assert parse_question("What conditions apply to 2661255?").decisions == []
+    assert parse_question("refused applications in Clifden in 2026").decision == "REFUSED"
+
+
+def test_prior_decisions_carry_over_on_continuation():
+    from src.agent.question import Prior
+
+    prior = Prior(decisions=["REFUSED", "CONDITIONAL", "UNCONDITIONAL"], year=2026)
+    q = parse_question("and what about applications in Clifden?", prior=prior)
+    assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+    assert q.place == "Clifden"

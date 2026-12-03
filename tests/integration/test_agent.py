@@ -158,6 +158,27 @@ def test_count_response_has_the_shape_the_chart_renders_from():
         assert list(single["counts"].keys()) == ["matching applications"]
 
 
+def test_refused_and_accepted_returns_a_combined_list_not_a_bogus_zero_result():
+    # Confirmed live 2026-12-03: "refused and accepted applications" used to fall through to
+    # decision=None with "accepted"/"want" leaking into topic_terms, producing a false
+    # "No checked reasons or conditions mention..." zero-result search answer instead of a
+    # combined list of both decisions.
+    s = SessionLocal()
+    try:
+        _app(s, REFS[0], "REFUSED")
+        _app(s, REFS[1], "CONDITIONAL")
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        r = answer_question(c, "I want list of refused and accepted applications in Testtown")
+    assert r["type"] == "list"
+    assert r["total"] == 2
+    assert {row["application_ref"] for row in r["results"]} == {REFS[0], REFS[1]}
+    assert {row["decision"] for row in r["results"]} == {"REFUSED", "CONDITIONAL"}
+    assert r["next_prior"]["decisions"] == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+
+
 def test_unknown_reference_and_unknown_place():
     with engine.connect() as c:
         assert answer_question(c, "why was 99999909 refused")["type"] == "not_found"

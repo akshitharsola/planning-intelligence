@@ -36,6 +36,7 @@ class PriorIn(BaseModel):
     ref: Optional[str] = None
     authority: Optional[str] = None
     decision: Optional[str] = None
+    decisions: list[str] = []
     year: Optional[int] = None
     month: Optional[int] = None
     date_from: Optional[str] = None

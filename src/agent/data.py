@@ -91,7 +91,17 @@ def _filters(authority, year, decision, place, alias="a", month=None, date_from=
         params["y0"], params["y1"] = f"{year}-01-01", f"{year + 1}-01-01"
     elif month:
         where.append(f"extract(month from {alias}.decision_date) = :mon"); params["mon"] = month
-    if decision:
+    if isinstance(decision, (list, tuple, set)):
+        # Named params (:dec0, :dec1, ...) rather than one expanding IN param -- every call
+        # site here executes its own sa.text(sql) built from this `where`/`params` pair with a
+        # plain conn.execute(sql, params), so an expanding bindparam would need every one of
+        # those call sites updated too; plain scalar params need none of them touched.
+        decs = list(decision)
+        if decs:
+            names = [f"dec{i}" for i in range(len(decs))]
+            where.append(f"{alias}.decision IN ({', '.join(':' + n for n in names)})")
+            params.update(dict(zip(names, decs)))
+    elif decision:
         where.append(f"{alias}.decision = :dec"); params["dec"] = decision
     if place:
         where.append(f"{alias}.site_address ILIKE :place"); params["place"] = f"%{place}%"
