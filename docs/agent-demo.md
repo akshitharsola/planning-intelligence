@@ -5,11 +5,11 @@ It does not use or change the main web app or its chat.
 
 ## How it answers
 - **Application facts** (status, dates, type, address, appeal) come from the national DHLGH planning register: 22,816 Galway County and City applications.
-- **Reasons for refusal and grant conditions** are quoted word for word from Galway County Council decision notices (decisions from 2025 and 2026). Only notices whose item count matches the count the council states are used. Every answer names the document and links to the council's PDF.
+- **Reasons for refusal and grant conditions** are quoted word for word from Galway County and City Council decision notices (decisions from 2026). Only notices whose item count matches the count the council states are used. Every answer names the document and links to the council's PDF.
 - **Topic search** ("refusals about wastewater") uses Postgres full-text search over those checked reasons and conditions.
 - **Time phrases**: an exact year ("2026") or month ("March"), or a relative/open/span phrase -- "last 4 months", "since September", "since 2026", "between March and June 2026". These are resolved to a concrete date range anchored to the most recent decision date actually in the data (not wall-clock "now"), and the answer always states the resolved range back to you (e.g. "Showing March 2026 to July 2026") so you know exactly what window was searched. A phrase that can't be resolved (e.g. an end month before the start month) gets an honest "I couldn't work out a date range" reply instead of silently searching everything.
 - **Follow-ups**: a short reply like "what about its conditions?" or "and since 2025?" re-uses what you asked last time -- the specific application if you used a pronoun ("it", "that one"), or the decision/place/topic/date range if you continue with "and"/"what about" and don't restate your own. A genuinely new question (no continuation cue, or one that names its own scope) never inherits anything from the previous turn. The server itself is stateless; the browser resends the last answer's resolved filters with each new question, so this only works within one open page -- reloading the page starts fresh.
-- When there is no checked text, it says so ("not in our records") and explains why: City, an older year, a scanned notice, or an unconfirmed count.
+- When there is no checked text, it says so ("not in our records") and explains why: an older year, a scanned notice, an unconfirmed count, or no notice found at all.
 - An LLM is optional. If Ollama is running, it only helps turn a free-form question into filters; it never writes reasons or conditions. Without Ollama the agent behaves the same, using rules.
 
 ## Start it (Windows PC used for the crawl)
@@ -40,7 +40,7 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
 | *(after asking about one application)* "what about its conditions?" | Follow-up badge; same application, now showing its conditions |
 
 ## Limits to state plainly
-- Reasons and conditions: Galway County only, decisions in 2025 and 2026 (about 98% of those decisions). Not City, not earlier years, not scanned notices.
+- Reasons and conditions: Galway County and City, decisions in 2026 only. Not earlier years, not scanned notices.
 - Applicant names are not in the data.
 - The council has not yet been asked about reusing its notice text; confirm before offering this to customers.
 - Follow-ups are client-side and in-memory only: they work across turns on one open page, but reloading the page, or asking from a fresh request with no `prior`, starts over with no memory of what was asked before.
@@ -81,7 +81,7 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
    | Reasons for applications refused in March in Galway County | March 2026 (says so); 22 refused, reasons for 21; collapsed rows that expand |
    | Why was 2361078 refused? | "Not in our records" because it was decided in 2024 |
    | application 2021 | Asks: County or City? |
-   | City application 22179 | Facts shown; reasons not available for City |
+   | City application 22179 | Facts shown; reasons shown if a 2026 decision notice was found and validated |
 
    Counts can drift slightly if your DHLGH load is newer than 10 Nov 2026.
 5. **Optional Ollama:** start Ollama with `llama3.1:8b` pulled, then restart the demo. The page footer shows "Question understanding: Ollama + rules". Set `AGENT_USE_OLLAMA=0` to turn it off.

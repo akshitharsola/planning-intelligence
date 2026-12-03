@@ -274,7 +274,7 @@ $("#ask").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#
 fetch("/api/info").then(r => r.json()).then(info => {
   $("#examples").innerHTML = chips(info.examples).replace(/^<div class="chips">|<\/div>$/g, "");
   $("#coverage").innerHTML = `<span><b>${info.applications_total.toLocaleString("en-IE")}</b> Galway applications</span>
-    <span>Reasons and conditions for <b>${info.applications_with_reasons.toLocaleString("en-IE")}</b> County decisions, ${fmtDate(info.reasons_from)} – ${fmtDate(info.reasons_to)}</span>
+    <span>Reasons and conditions for <b>${info.applications_with_reasons.toLocaleString("en-IE")}</b> decisions, ${fmtDate(info.reasons_from)} – ${fmtDate(info.reasons_to)}</span>
     <span>${info.llm ? "Question understanding: Ollama + rules" : "Question understanding: rules"}</span>`;
 }).catch(() => {});
 </script>

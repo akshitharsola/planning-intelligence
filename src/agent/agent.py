@@ -6,7 +6,7 @@ from typing import Callable, Optional
 from sqlalchemy.engine import Connection
 
 from src.agent import data
-from src.agent.question import COUNTY, CITY, ParsedQuestion, Prior, parse_question, resolve_date_range
+from src.agent.question import COUNTY, ParsedQuestion, Prior, parse_question, resolve_date_range
 
 MONTH_NAMES = [None, "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
@@ -45,11 +45,9 @@ def _decision_phrase(app: dict) -> str:
 
 
 def _why_missing(conn: Connection, app: dict) -> str:
-    if app["planning_authority"] == CITY:
-        return "Reasons and conditions are only available for Galway County Council decisions at the moment."
     year = int(app["decision_date"][:4]) if app.get("decision_date") else None
-    if year and year < 2025:
-        return f"Reasons and conditions are only available for decisions made in 2025 and 2026 (this one was decided in {year})."
+    if year and year < 2026:
+        return f"Reasons and conditions are only available for decisions made in 2026 (this one was decided in {year})."
     statuses = set(data.document_statuses(conn, app["planning_authority"], app["application_ref"]))
     if "needs_ocr" in statuses:
         return "The council's notice is a scanned image that we have not yet read."
@@ -182,7 +180,7 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                                          month=q.month, date_from=q.date_from, date_to=q.date_to)
             what = {"refusal_reason": "refused applications", "condition": "granted applications"}.get(kind, "applications")
             return {"type": "count", "message": f"{total} {what} have a {'reason' if kind == 'refusal_reason' else 'reason or condition'} mentioning \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
-                    "note": "Counted from checked reasons and conditions (Galway County, 2025–2026).", "counts": {"matching applications": total}}
+                    "note": "Counted from checked reasons and conditions (Galway County and City, 2026).", "counts": {"matching applications": total}}
         counts = data.count_by_decision(conn, q.authority, q.year, q.place, month=q.month, date_from=q.date_from, date_to=q.date_to)
         where = "" if q.authority else " across Galway County and City councils"
         if q.decision:
@@ -196,7 +194,7 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                                             month=q.month, date_from=q.date_from, date_to=q.date_to)
         if not total:
             return {"type": "search", "message": f"No checked reasons or conditions mention \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
-                    "note": period_note or "Reasons and conditions cover Galway County decisions from 2025 and 2026.", "results": [], "total": 0}
+                    "note": period_note or "Reasons and conditions cover Galway County and City decisions from 2026.", "results": [], "total": 0}
         shown = min(total, len(results))
         return {"type": "search", "message": f"{total} application{'s' if total != 1 else ''} with a matching {'refusal reason' if kind == 'refusal_reason' else 'condition' if kind == 'condition' else 'reason or condition'}{_scope(q)}. Showing the {shown} best matches.",
                 "results": results, "total": total, "note": period_note}
@@ -213,7 +211,7 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                     f"the {len(rows)} most recent are shown below, quoted from the council's notices.")
         else:
             msg += f"None of them has checked {what} in our records."
-        note = " ".join(n for n in [period_note, "Reasons and conditions cover Galway County decisions from 2025 and 2026." if with_text < total else None] if n)
+        note = " ".join(n for n in [period_note, "Reasons and conditions cover Galway County and City decisions from 2026." if with_text < total else None] if n)
         return {"type": "reasons_list", "message": msg, "note": note or None, "results": rows, "total": total}
 
     if q.decision or q.year or q.month or q.place or q.authority or q.date_from or q.date_to:
