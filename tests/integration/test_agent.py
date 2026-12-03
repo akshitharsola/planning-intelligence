@@ -132,6 +132,32 @@ def test_topic_search_finds_synthetic_reason():
     assert "<<quokkas>>" in r["results"][0]["snippet"]
 
 
+def test_count_response_has_the_shape_the_chart_renders_from():
+    # Contract test, not a visual one (chart rendering is client-side JS in demo.html, hard to
+    # unit test meaningfully without a browser harness -- see
+    # docs/superpowers/plans/2026-12-03-export-and-charts.md Part B). The chart reads `counts`
+    # as a flat {DECISION: int} dict with 2+ non-zero entries when it should draw bars, and a
+    # single-key dict ("matching applications") when it should draw nothing -- this locks that
+    # shape so a future change to agent.py can't silently break demo.html's countChart().
+    s = SessionLocal()
+    try:
+        _app(s, REFS[0], "REFUSED")
+        _app(s, REFS[1], "CONDITIONAL")
+        s.commit()
+    finally:
+        s.close()
+    with engine.connect() as c:
+        multi = answer_question(c, "statistics for applications in Testtown")
+        assert multi["type"] == "count"
+        assert isinstance(multi["counts"], dict)
+        assert set(multi["counts"]) >= {"REFUSED", "CONDITIONAL"}
+        assert all(isinstance(v, int) for v in multi["counts"].values())
+
+        single = answer_question(c, "how many refusals mention road safety")
+        assert single["type"] == "count"
+        assert list(single["counts"].keys()) == ["matching applications"]
+
+
 def test_unknown_reference_and_unknown_place():
     with engine.connect() as c:
         assert answer_question(c, "why was 99999909 refused")["type"] == "not_found"

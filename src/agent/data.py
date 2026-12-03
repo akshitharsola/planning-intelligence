@@ -116,18 +116,23 @@ def _tsquery(groups: list[list[str]]) -> str:
 
 
 def search_items(conn: Connection, groups: list[list[str]], authority=None, year=None, decision=None, place=None,
-                 kind: Optional[str] = None, limit: int = 8, month: Optional[int] = None,
+                 kind: Optional[str] = None, limit: Optional[int] = 8, month: Optional[int] = None,
                  date_from: Optional[str] = None, date_to: Optional[str] = None) -> tuple[int, list[dict]]:
     """Full-text search over validated reasons/conditions; one best match per application,
-    taken from that application's latest validated document."""
+    taken from that application's latest validated document. `limit=None` returns every
+    matching application (for the CSV export) instead of just the top preview rows."""
     tsq = _tsquery(groups)
     if not tsq:
         return 0, []
     where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
-    params.update({"tsq": tsq, "limit": limit})
+    params.update({"tsq": tsq})
     kind_sql = ""
     if kind:
         kind_sql = "AND i.kind = :kind"; params["kind"] = kind
+    limit_sql = ""
+    if limit is not None:
+        params["limit"] = limit
+        limit_sql = "LIMIT :limit"
     sql = f"""
         WITH q AS (SELECT to_tsquery('english', :tsq) AS query),
         matched AS (            -- uses the GIN index on search_vector first
@@ -156,7 +161,7 @@ def search_items(conn: Connection, groups: list[list[str]], authority=None, year
         best AS (SELECT *, count(*) OVER () AS total FROM hits WHERE rn = 1)
         SELECT b.*, ts_headline('english', b.text, (SELECT query FROM q),
                                 'MaxWords=40, MinWords=18, StartSel=<<, StopSel=>>') AS snippet
-          FROM best b ORDER BY rank DESC, decision_date DESC NULLS LAST LIMIT :limit"""
+          FROM best b ORDER BY rank DESC, decision_date DESC NULLS LAST {limit_sql}"""
     rows = conn.execute(sa.text(sql), params).fetchall()
     total = rows[0].total if rows else 0
     out = []
@@ -167,10 +172,16 @@ def search_items(conn: Connection, groups: list[list[str]], authority=None, year
     return total, out
 
 
-def list_applications(conn: Connection, authority=None, year=None, decision=None, place=None, limit: int = 10,
-                      month: Optional[int] = None, date_from: Optional[str] = None, date_to: Optional[str] = None):
+def list_applications(conn: Connection, authority=None, year=None, decision=None, place=None,
+                      limit: Optional[int] = 10, month: Optional[int] = None,
+                      date_from: Optional[str] = None, date_to: Optional[str] = None):
+    """`limit=None` returns every matching row (used by the CSV export, never by the chat UI,
+    which always caps for display)."""
     where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
-    params["limit"] = limit
+    limit_sql = ""
+    if limit is not None:
+        params["limit"] = limit
+        limit_sql = "LIMIT :limit"
     total = conn.execute(sa.text(f"SELECT count(*) FROM dhlgh_applications a WHERE {where}"), params).scalar()
     rows = conn.execute(sa.text(f"""
         SELECT a.planning_authority, a.application_ref, a.site_address, a.decision, a.decision_date,
@@ -178,7 +189,7 @@ def list_applications(conn: Connection, authority=None, year=None, decision=None
                EXISTS (SELECT 1 FROM decision_documents d WHERE d.planning_authority=a.planning_authority
                          AND d.application_ref=a.application_ref AND d.status='validated') AS has_reasons
           FROM dhlgh_applications a WHERE {where}
-         ORDER BY a.decision_date DESC NULLS LAST, a.application_ref LIMIT :limit"""), params)
+         ORDER BY a.decision_date DESC NULLS LAST, a.application_ref {limit_sql}"""), params)
     return total, [{k: _iso(v) for k, v in r._mapping.items()} for r in rows]
 
 
@@ -216,12 +227,16 @@ def latest_decision_date(conn: Connection):
 
 
 def items_for_scope(conn: Connection, authority=None, year=None, decision=None, place=None, month=None,
-                    limit: int = 10, date_from: Optional[str] = None, date_to: Optional[str] = None) -> tuple[int, int, list[dict]]:
+                    limit: Optional[int] = 10, date_from: Optional[str] = None, date_to: Optional[str] = None) -> tuple[int, int, list[dict]]:
     """Applications in scope with their checked reasons/conditions (latest validated document).
 
-    Returns (applications in scope, of which with checked text, rows for up to `limit` applications)."""
+    Returns (applications in scope, of which with checked text, rows for up to `limit`
+    applications -- or every matching row when `limit=None`, for the CSV export)."""
     where, params = _filters(authority, year, decision, place, month=month, date_from=date_from, date_to=date_to)
-    params["limit"] = limit
+    limit_sql = ""
+    if limit is not None:
+        params["limit"] = limit
+        limit_sql = "LIMIT :limit"
     totals = conn.execute(sa.text(f"""
         SELECT count(*) AS total,
                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM decision_documents d WHERE d.planning_authority=a.planning_authority
@@ -233,7 +248,7 @@ def items_for_scope(conn: Connection, authority=None, year=None, decision=None, 
           FROM dhlgh_applications a
           JOIN ({LATEST_VALIDATED_DOC}) v ON v.planning_authority = a.planning_authority AND v.application_ref = a.application_ref
          WHERE {where}
-         ORDER BY a.decision_date DESC NULLS LAST, a.application_ref LIMIT :limit"""), params).fetchall()
+         ORDER BY a.decision_date DESC NULLS LAST, a.application_ref {limit_sql}"""), params).fetchall()
     out = []
     for r in apps:
         items = conn.execute(sa.text(

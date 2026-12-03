@@ -11,6 +11,8 @@ It does not use or change the main web app or its chat.
 - **Follow-ups**: a short reply like "what about its conditions?" or "and since 2025?" re-uses what you asked last time -- the specific application if you used a pronoun ("it", "that one"), or the decision/place/topic/date range if you continue with "and"/"what about" and don't restate your own. A genuinely new question (no continuation cue, or one that names its own scope) never inherits anything from the previous turn. The server itself is stateless; the browser resends the last answer's resolved filters with each new question, so this only works within one open page -- reloading the page starts fresh.
 - When there is no checked text, it says so ("not in our records") and explains why: an older year, a scanned notice, an unconfirmed count, or no notice found at all.
 - An LLM is optional. If Ollama is running, it only helps turn a free-form question into filters; it never writes reasons or conditions. Without Ollama the agent behaves the same, using rules.
+- **Export**: any list/search/reasons-list answer has a "Download CSV" button under it that downloads *every* matching row (not just the on-screen preview of 8-10), using the exact scope shown on screen -- it never re-parses your question text, so the file always matches what you're looking at. A count-only answer (just a number) has no rows to export, so it has no button.
+- **Statistics/breakdown**: a question using "statistics", "stats", "breakdown", or "summary" (as well as "how many"/"count"/"total") gets the usual count answer, plus a small bar chart under it when the breakdown has 2 or more non-zero categories (e.g. Refused/Granted with conditions/Granted). A single-number answer (e.g. a topic match count) has no chart, since one bar isn't useful.
 
 ## Start it (Windows PC used for the crawl)
 1. Start Postgres if the PC was restarted:
@@ -38,6 +40,8 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
 | application 2021 | Same reference in County and City: it asks which one |
 | Refusals about wastewater in the last 4 months | Resolved to a concrete window anchored to the latest decision in the data; the answer states the exact range used |
 | *(after asking about one application)* "what about its conditions?" | Follow-up badge; same application, now showing its conditions |
+| Statistics for 2026 | Count answer plus a small bar chart (Refused/Granted with conditions/Granted) |
+| *(after any list/search answer)* "Download CSV" button | Downloads every matching row, not just the shown preview |
 
 ## Limits to state plainly
 - Reasons and conditions: Galway County and City, decisions in 2026 only. Not earlier years, not scanned notices.
@@ -63,7 +67,9 @@ On another machine: load the data first (`scripts/ingest_dhlgh.py`, then `script
    - unvalidated text is never shown;
    - a reference in both councils asks which one;
    - topic search;
-   - reasons listed by month.
+   - reasons listed by month;
+   - CSV export (uncapped query paths for list/search/reasons-list scopes, comma/quote/newline escaping, empty-scope returns header only);
+   - the count response shape the chart renders from (contract test; chart rendering itself is client-side JS in demo.html, not unit-testable).
 3. **Run it:**
    ```bash
    python scripts/run_agent_demo.py

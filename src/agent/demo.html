@@ -45,6 +45,10 @@ h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.01em; }
 .chip { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px;
         padding: 6px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
 .chip:hover, .chip:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.export { margin-top: 10px; }
+.export-csv { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px;
+        padding: 7px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
+.export-csv:hover, .export-csv:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
 #thread { display: flex; flex-direction: column; gap: 22px; margin-top: 18px; }
 .q { align-self: flex-end; background: var(--accent); color: var(--accent-ink); padding: 8px 14px;
      border-radius: 14px 14px 4px 14px; max-width: 80%; }
@@ -95,6 +99,9 @@ th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color:
 .big { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: .9rem; color: var(--muted); }
 .counts b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.count-chart { display: block; margin-top: 14px; max-width: 100%; height: auto; }
+.chart-label { font-size: 12px; fill: var(--muted); font-family: inherit; }
+.chart-value { font-size: 12px; fill: var(--fg); font-variant-numeric: tabular-nums; font-family: inherit; dominant-baseline: middle; }
 form { position: fixed; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%);
        padding: 24px 16px 18px; }
 .bar { max-width: 900px; margin: 0 auto; display: flex; gap: 8px; }
@@ -177,6 +184,7 @@ function renderSearch(r) {
       <p class="snippet">${x.kind === "condition" ? "Condition" : "Reason"} ${x.item_no}: …${snippet(x.snippet)}…</p>
       <div class="source"><span>${esc(x.doc_type)} (document ${esc(x.council_doc_id)})</span><a href="${safeUrl(x.source_url)}" target="_blank" rel="noopener">open PDF</a></div>
     </div>`).join("")}</div>`;
+  html += exportButton(r);
   return html;
 }
 
@@ -201,6 +209,7 @@ function renderReasonsList(r) {
       </div>
     </details>`;
   }).join("")}</div>`;
+  html += exportButton(r);
   return html;
 }
 
@@ -210,7 +219,54 @@ function renderList(r) {
     r.results.map(x => `<tr><td><button type="button" class="ref chip" data-q="${council(x.planning_authority)} application ${esc(x.application_ref)}">${esc(x.application_ref)}</button></td>
       <td>${pill(x.decision)}</td><td>${fmtDate(x.decision_date)}</td><td>${esc(x.site_address || "")}</td><td>${x.has_reasons ? "Available" : "—"}</td></tr>`).join("")
   }</tbody></table></div>`;
+  html += exportButton(r);
   return html;
+}
+
+// A list/search/reasons_list answer's total can be bigger than the on-screen preview (8-10
+// rows) -- the button downloads EVERY matching row as CSV, using the same resolved scope the
+// user is looking at (r.next_prior + r.type), never re-parsing the question text, so the file
+// always matches what's on screen. A "count" answer has no rows at all, so it gets no button.
+function exportButton(r) {
+  if (!r.total) return "";
+  const payload = esc(JSON.stringify({scope: r.next_prior, response_type: r.type}));
+  return `<p class="export"><button type="button" class="export-csv" data-export="${payload}">Download CSV (${r.total.toLocaleString("en-IE")} row${r.total === 1 ? "" : "s"})</button></p>`;
+}
+
+async function downloadExport(payloadJson) {
+  const payload = JSON.parse(payloadJson);
+  const res = await fetch("/api/export", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)});
+  if (!res.ok) { alert("Export failed. Try again."); return; }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "planning-applications.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Pure display: the data is already in every "count" response's `counts` dict (e.g.
+// {REFUSED: 46, CONDITIONAL: 286, UNCONDITIONAL: 5}) -- no new query, no new parsing, just a
+// different rendering of the same numbers shown as text above it. Deliberately scoped to this
+// one snapshot breakdown only, never a time series (see the plan's own review-focus note on
+// scope creep: a breakdown-by-month chart is a bigger feature needing new aggregation queries).
+const decColor = {REFUSED: "var(--refused)", CONDITIONAL: "var(--granted)", UNCONDITIONAL: "var(--granted)"};
+function countChart(counts) {
+  const entries = Object.entries(counts).filter(([, v]) => v > 0);
+  if (entries.length < 2) return "";  // a single bar isn't a useful chart
+  const max = Math.max(...entries.map(([, v]) => v));
+  const barH = 28, gap = 10, labelW = 190, chartW = 360, h = entries.length * (barH + gap);
+  const bars = entries.map(([k, v], i) => {
+    const y = i * (barH + gap);
+    const w = max > 0 ? (v / max) * chartW : 0;
+    const color = decColor[k] || "var(--muted)";
+    const label = esc(decLabel[k] || k.toLowerCase());
+    return `
+      <text x="${labelW - 8}" y="${y + barH / 2 + 4}" text-anchor="end" class="chart-label">${label}</text>
+      <rect x="${labelW}" y="${y}" width="${w}" height="${barH}" rx="4" fill="${color}"></rect>
+      <text x="${labelW + w + 8}" y="${y + barH / 2 + 4}" class="chart-value">${v.toLocaleString("en-IE")}</text>`;
+  }).join("");
+  return `<svg class="count-chart" viewBox="0 0 ${labelW + chartW + 60} ${h}" width="${labelW + chartW + 60}" height="${h}">${bars}</svg>`;
 }
 
 function renderCount(r) {
@@ -218,6 +274,7 @@ function renderCount(r) {
   let html = `<div class="big">${(main ?? 0).toLocaleString("en-IE")}</div><p class="msg">${esc(r.message)}</p>`;
   if (r.counts && !("matching applications" in r.counts)) {
     html += `<div class="counts">${Object.entries(r.counts).map(([k, v]) => `<span>${esc(decLabel[k] || k.toLowerCase())}: <b>${v.toLocaleString("en-IE")}</b></span>`).join("")}</div>`;
+    html += countChart(r.counts);
   }
   if (r.note) html += `<p class="note">${esc(r.note)}</p>`;
   return html;
@@ -266,6 +323,8 @@ async function ask(question, {fresh = false} = {}) {
 }
 
 document.addEventListener("click", (e) => {
+  const exp = e.target.closest("[data-export]");
+  if (exp) { downloadExport(exp.dataset.export); return; }
   const b = e.target.closest("[data-q]");
   if (b) { ask(b.dataset.q, {fresh: b.closest("#examples") !== null}); }
 });

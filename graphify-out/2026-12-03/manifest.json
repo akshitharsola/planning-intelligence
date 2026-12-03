@@ -1260,9 +1260,9 @@
     "semantic_hash": ""
   },
   "src/agent/agent.py": {
-    "mtime": 1796300266.530357,
-    "seen": 1796316892.7236748,
-    "ast_hash": "d8183c93378e840755a68a6e6e4af673",
+    "mtime": 1796317510.491323,
+    "seen": 1796317740.7913,
+    "ast_hash": "baabc77d651a5e789c0ebf441dc157f0",
     "semantic_hash": ""
   },
   "src/agent/data.py": {
@@ -1278,9 +1278,9 @@
     "semantic_hash": ""
   },
   "src/agent/llm.py": {
-    "mtime": 1796316715.7457922,
-    "seen": 1796316892.723677,
-    "ast_hash": "69bf7da9eaa14f493f9add9f906d2664",
+    "mtime": 1796317587.3328247,
+    "seen": 1796317740.791303,
+    "ast_hash": "268bd1b1fa9c70cee2b1a12b12e8eb78",
     "semantic_hash": ""
   },
   "src/agent/question.py": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "tests/integration/test_agent.py": {
-    "mtime": 1796301036.356342,
-    "seen": 1796316892.723743,
-    "ast_hash": "df335364a0e8131084b083f51248a0b4",
+    "mtime": 1796317636.4763374,
+    "seen": 1796317740.79137,
+    "ast_hash": "61847fc1d1e2029cf2731c5d96947514",
     "semantic_hash": ""
   },
   "tests/integration/test_decision_data_exchange.py": {
@@ -1332,9 +1332,9 @@
     "semantic_hash": ""
   },
   "tests/unit/agent/test_question.py": {
-    "mtime": 1796316810.6301162,
-    "seen": 1796316892.723757,
-    "ast_hash": "58f0a40a2f5d09e8b4bce22395e6a723",
+    "mtime": 1796317617.8905253,
+    "seen": 1796317740.7913852,
+    "ast_hash": "9eddc8501e3841bc332bb6b1facc9365",
     "semantic_hash": ""
   },
   "tests/unit/sources/test_city_decision_documents.py": {
@@ -1368,9 +1368,9 @@
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-01-agent-demo-followups.md": {
-    "mtime": 1796316843.7110395,
-    "seen": 1796316892.723812,
-    "ast_hash": "2b04d882a57702eb401596f12da2171e",
+    "mtime": 1796317724.0092082,
+    "seen": 1796317740.791441,
+    "ast_hash": "2d463b3f992f4504bc69755b51b25aad",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-03-export-and-charts.md": {

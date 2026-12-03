@@ -690,10 +690,10 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1783501787.269785,
-    "seen": 1790267180.792842,
-    "ast_hash": "09fde37f707eec33cc7280208d4d5754",
-    "semantic_hash": "09fde37f707eec33cc7280208d4d5754"
+    "mtime": 1796318138.408214,
+    "seen": 1796319045.712926,
+    "ast_hash": "bdfc3a70575501154e9e5d7af706a2af",
+    "semantic_hash": ""
   },
   "CLAUDE.md": {
     "mtime": 1782571174.9581463,
@@ -1260,21 +1260,21 @@
     "semantic_hash": ""
   },
   "src/agent/agent.py": {
-    "mtime": 1796317510.491323,
-    "seen": 1796317740.7913,
-    "ast_hash": "baabc77d651a5e789c0ebf441dc157f0",
+    "mtime": 1796318391.8720276,
+    "seen": 1796319045.712818,
+    "ast_hash": "8c9c6ccb35159de9979bf8b202e31109",
     "semantic_hash": ""
   },
   "src/agent/data.py": {
-    "mtime": 1796230499.5019467,
-    "seen": 1796316892.723676,
-    "ast_hash": "60606ddf6ec8873002a9bc99c643f4c5",
+    "mtime": 1796318341.887391,
+    "seen": 1796319045.7128189,
+    "ast_hash": "aa896021bef5e87add23d33e36fb3a50",
     "semantic_hash": ""
   },
   "src/agent/demo_app.py": {
-    "mtime": 1796230499.5027308,
-    "seen": 1796316892.723676,
-    "ast_hash": "0e9666f11e9fe3efe8c47e802ae33977",
+    "mtime": 1796318430.9362814,
+    "seen": 1796319045.7128189,
+    "ast_hash": "628b2073b89f079e2ae9e0628a88e7c2",
     "semantic_hash": ""
   },
   "src/agent/llm.py": {
@@ -1284,9 +1284,9 @@
     "semantic_hash": ""
   },
   "src/agent/question.py": {
-    "mtime": 1796316750.7882118,
-    "seen": 1796316892.7236779,
-    "ast_hash": "076174b3ae252efb105a451b13ebb855",
+    "mtime": 1796318248.1070917,
+    "seen": 1796319045.712821,
+    "ast_hash": "5fc56c3a708585ad6df066779b22abc1",
     "semantic_hash": ""
   },
   "src/pipelines/decision_data_exchange.py": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "tests/integration/test_agent.py": {
-    "mtime": 1796317636.4763374,
-    "seen": 1796317740.79137,
-    "ast_hash": "61847fc1d1e2029cf2731c5d96947514",
+    "mtime": 1796318951.4430232,
+    "seen": 1796319045.712884,
+    "ast_hash": "7fd8d8924b00afec34bd9996ed6a629c",
     "semantic_hash": ""
   },
   "tests/integration/test_decision_data_exchange.py": {
@@ -1332,9 +1332,9 @@
     "semantic_hash": ""
   },
   "tests/unit/agent/test_question.py": {
-    "mtime": 1796317617.8905253,
-    "seen": 1796317740.7913852,
-    "ast_hash": "9eddc8501e3841bc332bb6b1facc9365",
+    "mtime": 1796318273.9997296,
+    "seen": 1796319045.712898,
+    "ast_hash": "2abc6be643e081aafb8ba10a8110b0b8",
     "semantic_hash": ""
   },
   "tests/unit/sources/test_city_decision_documents.py": {
@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "docs/agent-demo.md": {
-    "mtime": 1796300287.055723,
-    "seen": 1796316892.7237918,
-    "ast_hash": "db4ab47d371576290b9ccc63ebd06d39",
+    "mtime": 1796318989.0038004,
+    "seen": 1796319045.7129312,
+    "ast_hash": "c7930c7d59347026706c9351eada7687",
     "semantic_hash": ""
   },
   "docs/superpowers/handoff/2026-11-04-decision-reasons-handoff.md": {
@@ -1374,27 +1374,39 @@
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-03-export-and-charts.md": {
-    "mtime": 1796301366.2143998,
-    "seen": 1796316892.723812,
-    "ast_hash": "45237f10b44e704a633d18af49d0c1d7",
+    "mtime": 1796319028.0875614,
+    "seen": 1796319045.71295,
+    "ast_hash": "9eb739096d97cba80f65de08448e1172",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-03-shared-database-hosting.md": {
-    "mtime": 1796304399.0423772,
-    "seen": 1796316892.723813,
-    "ast_hash": "d14e2baa831eee9a2c5cdd24cd363d8e",
+    "mtime": 1796318128.0671012,
+    "seen": 1796319045.712951,
+    "ast_hash": "024e3c2e49df53014ca47041726be3fc",
     "semantic_hash": ""
   },
   "src/agent/demo.html": {
-    "mtime": 1796300151.0442624,
-    "seen": 1796316892.723819,
-    "ast_hash": "715c6b5b29a3edbc6b35b9a8746f79bb",
+    "mtime": 1796318848.6124616,
+    "seen": 1796319045.712957,
+    "ast_hash": "cd5e971cfd86d7d6d2a2d5fa8e0613c4",
     "semantic_hash": ""
   },
   "tests/fixtures/galway_city_doc_list.html": {
     "mtime": 1796296663.0996256,
     "seen": 1796316892.723827,
     "ast_hash": "c6f8142a72fd4feb72f47f9095a3d04c",
+    "semantic_hash": ""
+  },
+  "tests/integration/test_agent_export.py": {
+    "mtime": 1796318780.1325681,
+    "seen": 1796319045.712885,
+    "ast_hash": "4d08395da6b4906607be4147c90b4203",
+    "semantic_hash": ""
+  },
+  "docs/teammate-shared-database-setup.md": {
+    "mtime": 1796318119.419547,
+    "seen": 1796319045.712956,
+    "ast_hash": "152d3c1751719d987f4dc6fcce2ce9a7",
     "semantic_hash": ""
   }
 }

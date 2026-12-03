@@ -232,6 +232,49 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
     return {"type": "help", "message": "I couldn't tell what you're looking for. Try an application number, or a topic with a place or year.", "suggestions": EXAMPLES}
 
 
+def export_rows(conn: Connection, scope: Prior, response_type: str) -> tuple[str, list[dict]]:
+    """Every matching row for the given scope, for a CSV download -- never capped like the
+    chat preview. `scope` is the SAME resolved-filter shape the client already tracks as
+    `prior`/`next_prior` (never re-parsed free text), and `response_type` is the `type` field
+    of the original chat answer ("list"/"search"/"reasons_list"), so export reuses exactly the
+    scope the user saw on screen rather than risking a different interpretation.
+
+    Returns (kind_of_rows, rows) where kind_of_rows is "applications" (one row per
+    application: ref, authority, decision, date, address, description) or "items" (one row
+    per reason/condition item, for search/reasons_list scopes where the point is the quoted
+    text). A count-only answer has no rows to export -- the caller should not offer this
+    endpoint for a "count"/"help"/"not_found"/"clarify"/"application" response type."""
+    authority, decision, place = scope.authority, scope.decision, scope.place
+    year, month = scope.year, scope.month
+    date_from, date_to = scope.date_from, scope.date_to
+    kind = None
+    if decision == "REFUSED":
+        kind = "refusal_reason"
+    elif decision == "CONDITIONAL":
+        kind = "condition"
+
+    if response_type == "search" and scope.topic_groups:
+        _, rows = data.search_items(conn, scope.topic_groups, authority, year, decision, place, kind,
+                                     limit=None, month=month, date_from=date_from, date_to=date_to)
+        return "items", rows
+
+    if response_type == "reasons_list":
+        _, _, apps = data.items_for_scope(conn, authority, year, decision, place, month,
+                                           limit=None, date_from=date_from, date_to=date_to)
+        rows = []
+        for app in apps:
+            if app["items"]:
+                for item in app["items"]:
+                    rows.append({**{k: v for k, v in app.items() if k != "items"}, **item})
+            else:
+                rows.append({**{k: v for k, v in app.items() if k != "items"}, "item_no": None, "kind": None, "text": None, "reason_text": None})
+        return "items", rows
+
+    _, rows = data.list_applications(conn, authority, year, decision, place, limit=None,
+                                      month=month, date_from=date_from, date_to=date_to)
+    return "applications", rows
+
+
 def _format_range(date_from: Optional[str], date_to: Optional[str]) -> str:
     """Render a resolved (date_from, date_to) back to the user, so a relative or span phrase
     never silently narrows (or fails to narrow) the data without saying what window was used."""

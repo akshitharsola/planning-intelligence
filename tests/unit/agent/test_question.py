@@ -47,6 +47,18 @@ def test_time_unit_words_are_not_topics():
     assert parse_question("refusals in the past 10 days").topic_terms == []
 
 
+def test_statistics_breakdown_summary_trigger_wants_count_and_are_not_topics():
+    # "statistics"/"stats"/"breakdown"/"summary" are the stats-question phrasing from
+    # docs/superpowers/plans/2026-12-03-export-and-charts.md Part B -- they must set
+    # wants_count (so the answer is the decision breakdown, not a reasons-text search) and
+    # must not leak into topic_terms (same STOPWORDS-leak class as week/day above).
+    for text in ["statistics of last month", "give me a breakdown of last month",
+                 "stats for 2026", "summary of decisions in 2026"]:
+        q = parse_question(text)
+        assert q.wants_count is True, text
+        assert q.topic_terms == [], text
+
+
 def test_help():
     assert parse_question("help").is_help
 

@@ -17,7 +17,7 @@ STOPWORDS = set(
     there their this that these those it its i we you my our your please can could would should
     many much number count total planning application applications app apps ref reference
     permission permissions decision decisions decided status detail details info information
-    describe description explain explanation
+    describe description explain explanation statistics statistic stats breakdown summary
     galway county city council co year years since during between from than more most
     reason reasons refused refusal refusals rejected reject rejection turned down granted grant
     grants approved approval approve conditions condition conditional
@@ -239,7 +239,8 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         q.decision = "CONDITIONAL"
     q.wants_reasons = bool(re.search(r"\bwhy\b|\breasons?\b|\brefus|\breject", low))
     q.wants_conditions = bool(re.search(r"\bconditions?\b", low))
-    q.wants_count = bool(re.search(r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b", low))
+    q.wants_count = bool(re.search(
+        r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b|\bstatistics?\b|\bstats\b|\bbreakdown\b|\bsummary\b", low))
 
     q.asks_item_text = bool(re.search(r"\bwhy\b|\breasons?\b|\bconditions?\b", low))
 
