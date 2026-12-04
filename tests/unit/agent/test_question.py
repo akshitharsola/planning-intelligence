@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from src.agent.agent import EXAMPLES
 from src.agent.llm import make_ollama_interpreter, merge_llm_filters
 from src.agent.question import CITY, COUNTY, parse_question, resolve_date_range
 
@@ -418,3 +419,362 @@ def test_evidence_context_for_carried_ref():
     q = parse_question("what about its conditions?", prior=prior)
     assert q.refs == ["2447"]
     assert q.evidence["refs"] == "context"
+
+
+# --- Task 4: regression test suite -----------------------------------------------------
+#
+# Golden-master tests for every question in agent.py's EXAMPLES list (the suggestions shown
+# to the user), plus paraphrases of each, a consolidated negative-topic harness, and a few
+# more multi-turn/date-resolution tests. These lock in *today's* real parser behaviour as a
+# floor -- every expected value below was read from parse_question()'s actual output, not
+# invented, per the Task 4 brief.
+
+# --- 1. Golden existing-example tests ---
+
+def test_example_why_refused_2660494():
+    q = parse_question(EXAMPLES[0])  # "Why was application 2660494 refused?"
+    assert q.refs == ["2660494"]
+    assert q.authority is None
+    assert q.year is None
+    assert q.decision == "REFUSED" and q.decisions == []
+    assert q.month is None and q.place is None
+    assert q.topic_terms == []
+    assert q.wants_count is False and q.wants_reasons is True and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_example_what_conditions_2661255():
+    q = parse_question(EXAMPLES[1])  # "What conditions apply to 2661255?"
+    assert q.refs == ["2661255"]
+    assert q.authority is None
+    assert q.year is None
+    assert q.decision == "CONDITIONAL" and q.decisions == []
+    assert q.month is None and q.place is None
+    assert q.topic_terms == []
+    assert q.wants_count is False and q.wants_reasons is False and q.wants_conditions is True
+    assert q.date_range_request is None
+
+
+def test_example_status_of_application_2560749():
+    q = parse_question(EXAMPLES[2])  # "Status of application 2560749"
+    assert q.refs == ["2560749"]
+    assert q.authority is None
+    assert q.year is None
+    assert q.decision is None and q.decisions == []
+    assert q.month is None and q.place is None
+    assert q.topic_terms == []
+    assert q.wants_count is False and q.wants_reasons is False and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_example_refusals_about_wastewater_2026():
+    q = parse_question(EXAMPLES[3])  # "Refusals about wastewater in 2026"
+    assert q.refs == []
+    assert q.authority is None
+    assert q.year == 2026
+    assert q.decision == "REFUSED" and q.decisions == []
+    assert q.month is None and q.place is None
+    assert q.topic_terms == ["wastewater"]
+    assert q.wants_count is False and q.wants_reasons is True and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_example_conditions_about_flooding_in_oughterard():
+    q = parse_question(EXAMPLES[4])  # "Conditions about flooding in Oughterard"
+    assert q.refs == []
+    assert q.authority is None
+    assert q.year is None
+    assert q.decision == "CONDITIONAL" and q.decisions == []
+    assert q.month is None and q.place == "Oughterard"
+    assert q.topic_terms == ["flooding"]
+    assert q.wants_count is False and q.wants_reasons is False and q.wants_conditions is True
+    assert q.date_range_request is None
+
+
+def test_example_how_many_applications_refused_2025():
+    q = parse_question(EXAMPLES[5])  # "How many applications were refused in 2025?"
+    assert q.refs == []
+    assert q.authority is None
+    assert q.year == 2025
+    assert q.decision == "REFUSED" and q.decisions == []
+    assert q.month is None and q.place is None
+    assert q.topic_terms == []
+    assert q.wants_count is True and q.wants_reasons is True and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_example_refused_applications_in_clifden_2026():
+    q = parse_question(EXAMPLES[6])  # "Refused applications in Clifden in 2026"
+    assert q.refs == []
+    assert q.authority is None
+    assert q.year == 2026
+    assert q.decision == "REFUSED" and q.decisions == []
+    assert q.month is None and q.place == "Clifden"
+    assert q.topic_terms == []
+    assert q.wants_count is False and q.wants_reasons is True and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_example_reasons_refused_in_march_in_galway_county():
+    q = parse_question(EXAMPLES[7])  # "Reasons for applications refused in March in Galway County"
+    assert q.refs == []
+    assert q.authority == COUNTY
+    assert q.year is None
+    assert q.decision == "REFUSED" and q.decisions == []
+    assert q.month == 3 and q.place is None
+    assert q.topic_terms == []
+    assert q.wants_count is False and q.wants_reasons is True and q.wants_conditions is False
+    assert q.date_range_request is None
+
+
+def test_examples_list_is_still_eight_items_matching_this_suite():
+    # Guards against agent.py's EXAMPLES silently changing out from under the 8 golden tests
+    # above -- if this fails, the golden tests need to be re-derived from the new wording.
+    assert len(EXAMPLES) == 8
+
+
+# --- 2. Rephrasing tests ---
+#
+# Each paraphrase swaps a decision word for a synonym already matched by REFUSED_RE/GRANTED_RE
+# in question.py, reorders clauses, or introduces a minor typo, then checks the paraphrase
+# parses to the same key fields as the original EXAMPLES question. Where a natural paraphrase
+# does NOT currently parse the same (a real gap), the assertion is relaxed and the gap is
+# called out in a comment rather than hidden or forced to pass.
+
+@pytest.mark.parametrize("text", [
+    "Why was application 2660494 turned down?",
+    "Why was app 2660494 rejected?",
+    "Application 2660494 was refused, why?",
+    "Why was application 2660494 denied?",
+])
+def test_rephrasing_why_refused_2660494(text):
+    q = parse_question(text)
+    assert q.refs == ["2660494"]
+    assert q.decision == "REFUSED"
+    assert q.wants_reasons is True
+    assert q.topic_terms == []
+
+
+@pytest.mark.parametrize("text", [
+    "What conditions apply to application 2661255?",
+    "Conditions for 2661255?",
+    "For application 2661255, what conditions apply?",
+])
+def test_rephrasing_what_conditions_2661255(text):
+    q = parse_question(text)
+    assert q.refs == ["2661255"]
+    assert q.decision == "CONDITIONAL"
+    assert q.wants_conditions is True
+    assert q.topic_terms == []
+
+
+def test_rephrasing_what_conditions_2661255_attached_leaks_a_topic_term():
+    # Genuine coverage gap (not fixed here, per Task 4 scope): "attached" is not in STOPWORDS
+    # and no extractor claims its span, so it survives as a spurious topic term even though
+    # the question is otherwise an exact paraphrase of EXAMPLES[1].
+    q = parse_question("What conditions were attached to 2661255?")
+    assert q.refs == ["2661255"]
+    assert q.decision == "CONDITIONAL"
+    assert q.wants_conditions is True
+    assert q.topic_terms == ["attached"]  # documents the gap; see report for detail
+
+
+@pytest.mark.parametrize("text", [
+    "Status of app 2560749",
+    "What is the status of application 2560749?",
+    "Application 2560749 status",
+])
+def test_rephrasing_status_of_application_2560749(text):
+    q = parse_question(text)
+    assert q.refs == ["2560749"]
+    assert q.decision is None
+    assert q.topic_terms == []
+
+
+@pytest.mark.parametrize("text", [
+    "In 2026, refusals about wastewater",
+    "Rejections about wastewater in 2026",
+    "Refusals about wastewater in 2026, please",
+])
+def test_rephrasing_refusals_about_wastewater_2026(text):
+    q = parse_question(text)
+    assert q.year == 2026
+    assert q.decision == "REFUSED"
+    assert q.topic_terms == ["wastewater"]
+
+
+def test_rephrasing_refusals_about_wastewater_2026_synonym_topic_word():
+    # "sewage" is a real paraphrase of "wastewater" and belongs to the same TOPIC_SYNONYMS
+    # group, but the extractor reports the literal word typed, not the canonical group head --
+    # so topic_terms differs from the original while topic_groups still overlaps. Exact
+    # topic_terms equality isn't realistic for a genuine synonym swap; group membership is
+    # the right equivalence to assert here.
+    q = parse_question("Refusals about sewage in 2026")
+    assert q.year == 2026 and q.decision == "REFUSED"
+    assert q.topic_terms == ["sewage"]
+    assert "wastewater" in q.topic_groups[0]
+
+
+@pytest.mark.parametrize("text", [
+    "Conditions regarding flooding in Oughterard",
+])
+def test_rephrasing_conditions_about_flooding_in_oughterard(text):
+    q = parse_question(text)
+    assert q.decision == "CONDITIONAL"
+    assert q.place == "Oughterard"
+    assert q.topic_terms == ["flooding"]
+
+
+def test_rephrasing_conditions_about_flooding_flood_risk_leaks_extra_topic_term():
+    # Genuine coverage gap: "flood risk" is a natural paraphrase of "flooding", but "risk" is
+    # not in STOPWORDS and no extractor claims it, so it survives alongside "flood" as a
+    # second topic term instead of the original's single "flooding".
+    q = parse_question("Conditions about flood risk in Oughterard")
+    assert q.decision == "CONDITIONAL"
+    assert q.place == "Oughterard"
+    assert q.topic_terms == ["flood", "risk"]  # documents the gap; see report for detail
+
+
+def test_rephrasing_conditions_about_flooding_reordered_clause_drops_place():
+    # Genuine coverage gap: PLACE_RE only matches "in/at/near/around <place>", so leading with
+    # the place ("In Oughterard, conditions about flooding...") means the place is never
+    # preceded by one of those prepositions and PLACE_RE finds nothing -- place becomes None
+    # and "oughterard" falls through to topic_terms instead. Decision and the other topic word
+    # still parse the same; place does not, which is the honest result of this reordering.
+    q = parse_question("In Oughterard, conditions about flooding")
+    assert q.decision == "CONDITIONAL"
+    assert q.place is None  # see comment: PLACE_RE needs a leading preposition
+    assert q.topic_terms == ["oughterard", "flooding"]
+
+
+def test_rephrasing_conditions_about_flooding_typo_in_place_name():
+    # A minor typo in the place name itself is extracted verbatim (PLACE_RE does not spell-
+    # check), so the parsed place differs from the original by the same typo -- expected, not
+    # a gap, since nothing in question.py claims to normalise place spelling.
+    q = parse_question("Conditions about flooding in Oughterad")
+    assert q.decision == "CONDITIONAL"
+    assert q.place == "Oughterad"
+    assert q.topic_terms == ["flooding"]
+
+
+@pytest.mark.parametrize("text", [
+    "How many applications were turned down in 2025?",
+    "How many applications got rejected in 2025?",
+    "In 2025, how many applications were refused?",
+    "How many applications were refused in 2025",
+])
+def test_rephrasing_how_many_applications_refused_2025(text):
+    q = parse_question(text)
+    assert q.year == 2025
+    assert q.decision == "REFUSED"
+    assert q.wants_count is True
+    assert q.topic_terms == []
+
+
+@pytest.mark.parametrize("text", [
+    "Refused applications in Clifden in 2026, please",
+    "Rejected applications in Clifden in 2026",
+])
+def test_rephrasing_refused_applications_in_clifden_2026(text):
+    q = parse_question(text)
+    assert q.year == 2026
+    assert q.decision == "REFUSED"
+    assert q.place == "Clifden"
+    assert q.topic_terms == []
+
+
+def test_rephrasing_refused_applications_in_clifden_2026_reordered_clause_drops_place():
+    # Same PLACE_RE gap as the Oughterard case above: leading with "In Clifden," means the
+    # place word is not preceded by "in/at/near/around" at its own occurrence, so it is never
+    # claimed as a place and instead leaks into topic_terms.
+    q = parse_question("In Clifden, refused applications in 2026")
+    assert q.year == 2026 and q.decision == "REFUSED"
+    assert q.place is None  # see comment: PLACE_RE needs a leading preposition
+    assert q.topic_terms == ["clifden"]
+
+
+def test_rephrasing_refused_applications_in_clifden_2026_typo_in_place_name():
+    q = parse_question("Refused applications in Clifdon in 2026")
+    assert q.year == 2026 and q.decision == "REFUSED"
+    assert q.place == "Clifdon"
+    assert q.topic_terms == []
+
+
+@pytest.mark.parametrize("text", [
+    "Reasons for applications refused in March in Galway county",
+    "Reasons for applications rejected in March in Galway County",
+    "In Galway County, reasons for applications refused in March",
+    "Reasons for applications refused in Mar in Galway County",
+])
+def test_rephrasing_reasons_refused_in_march_in_galway_county(text):
+    q = parse_question(text)
+    assert q.authority == COUNTY
+    assert q.decision == "REFUSED"
+    assert q.month == 3
+    assert q.topic_terms == []
+
+
+# --- 3. Permanent negative-topic tests (brief's own code block, verbatim phrasing) ---
+
+NO_TOPIC_QUESTIONS = [
+    "How many refused in the last 4 months?",
+    "How many were refused in Clifden?",
+    "Tell me all about refused and accepted applications for last 2 months!",
+    "Show granted applications in Galway",
+]
+
+
+@pytest.mark.parametrize("text", NO_TOPIC_QUESTIONS)
+def test_no_topic_hallucinated_on_pure_filter_questions(text):
+    assert parse_question(text).topic_terms == []
+
+
+# --- 4. Multi-turn + date tests ---
+
+def test_pronoun_cue_followup_what_about_its_conditions():
+    from src.agent.question import Prior
+
+    prior = Prior(ref="2660494", authority=None)
+    q = parse_question("what about its conditions?", prior=prior)
+    assert q.refs == ["2660494"]
+    assert q.carried_ref is True
+    assert q.wants_conditions is True
+    assert q.evidence["refs"] == "context"
+
+
+def test_continuation_prefix_followup_and_in_2025():
+    from src.agent.question import Prior
+
+    prior = Prior(decision="REFUSED", place="Clifden")
+    q = parse_question("and in 2025?", prior=prior)
+    assert q.year == 2025  # read from this question's own text
+    assert q.decision == "REFUSED"  # carried from prior
+    assert q.place == "Clifden"  # carried from prior
+    assert "decision" in q.carried_filters and "place" in q.carried_filters
+    assert q.evidence["year"] == "explicit"
+    assert q.evidence["decision"] == "context"
+    assert q.evidence["place"] == "context"
+
+
+def test_resolve_date_range_last_n_with_frozen_anchor():
+    req = parse_question("refusals in the last 3 months").date_range_request
+    assert req.kind == "last_n"
+    date_from, date_to, err = resolve_date_range(req, date(2026, 6, 10))
+    assert err is None
+    assert (date_from, date_to) == ("2026-03-01", "2026-06-10")
+
+
+def test_resolve_date_range_since_with_frozen_anchor():
+    req = parse_question("refusals since March 2024").date_range_request
+    assert req.kind == "since"
+    date_from, date_to, err = resolve_date_range(req, date(2026, 6, 10))
+    assert err is None
+    assert (date_from, date_to) == ("2024-03-01", "2026-06-10")
+
+
+def test_resolve_date_range_span_with_frozen_anchor():
+    req = parse_question("granted applications between January and April 2026").date_range_request
+    assert req.kind == "span"
+    date_from, date_to, err = resolve_date_range(req, date(2026, 6, 10))
+    assert err is None
+    assert (date_from, date_to) == ("2026-01-01", "2026-05-01")
