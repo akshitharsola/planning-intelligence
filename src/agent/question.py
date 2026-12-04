@@ -74,6 +74,10 @@ class ParsedQuestion:
     unresolved_time_phrase: Optional[str] = None  # set if a time phrase was seen but could not be resolved
     carried_ref: bool = False     # true if refs came from `prior`, not from this question's own text
     carried_filters: list[str] = field(default_factory=list)  # field names filled in from `prior`
+    # field name -> "explicit" (read from this question's own text) | "context" (filled from
+    # `prior`). Kept alongside `carried_filters` (which it overlaps with) rather than replacing
+    # it, since `carried_filters` is also used as the coarser is_followup signal in llm.py.
+    evidence: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return {
@@ -168,11 +172,27 @@ BETWEEN_RE = re.compile(
     + r")\s*(?:(\d{4}))?", re.I
 )
 
+# Decision/intent vocabulary, as `finditer`-able patterns rather than a single whole-text
+# `re.search` boolean, so every matched word's span can be consumed before topic-term
+# extraction runs (this is what actually fixes the "refused"/"accepted" leaking into
+# topic_terms bug -- a boolean re.search tells you THAT the text matched, not WHERE, so
+# there was nothing to mask).
+REFUSED_RE = re.compile(r"\brefus\w*|\breject\w*|\bturned down\b|\bdenied\b", re.I)
+GRANTED_RE = re.compile(r"\bgrant\w*|\bapprov\w*|\baccept\w*|\bpermitted\b", re.I)
+CONDITION_RE = re.compile(r"\bcondition\w*", re.I)
+WHY_RE = re.compile(r"\bwhy\b", re.I)
+REASONS_RE = re.compile(r"\breasons?\b", re.I)
+COUNT_RE = re.compile(
+    r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b|\bstatistics?\b|\bstats\b|\bbreakdown\b|\bsummary\b", re.I)
 
-def _extract_date_range_request(t: str) -> Optional[DateRangeRequest]:
+
+def _extract_date_range_request(t: str) -> tuple[Optional[DateRangeRequest], Optional[tuple[int, int]]]:
     """Detect (but do not resolve -- that needs "now") a relative, open-ended, or span time
     phrase. Tried most-specific first so "between March and June 2026" isn't also read as a
-    bare "since"/"last N" match on a sub-phrase."""
+    bare "since"/"last N" match on a sub-phrase.
+
+    Returns (request, span) so the caller can mask the matched text out of the topic-term
+    residual -- span is the (start, end) of the whole match, or None if nothing matched."""
     m = BETWEEN_RE.search(t)
     if m:
         from_name, from_year, to_name, to_year = m.groups()
@@ -180,11 +200,11 @@ def _extract_date_range_request(t: str) -> Optional[DateRangeRequest]:
             kind="span", phrase=m.group(0),
             span_from_month=MONTHS[from_name.lower()], span_from_year=int(from_year) if from_year else None,
             span_to_month=MONTHS[to_name.lower()], span_to_year=int(to_year) if to_year else None,
-        )
+        ), (m.start(), m.end())
 
     m = SINCE_YEAR_RE.search(t)
     if m:
-        return DateRangeRequest(kind="since", phrase=m.group(0), since_year=int(m.group(1)))
+        return DateRangeRequest(kind="since", phrase=m.group(0), since_year=int(m.group(1))), (m.start(), m.end())
 
     m = SINCE_MONTH_RE.search(t)
     if m:
@@ -192,7 +212,7 @@ def _extract_date_range_request(t: str) -> Optional[DateRangeRequest]:
         return DateRangeRequest(
             kind="since", phrase=m.group(0),
             since_month=MONTHS[month_name.lower()], since_year=int(year) if year else None,
-        )
+        ), (m.start(), m.end())
 
     m = LAST_N_RE.search(t)
     if m:
@@ -203,9 +223,9 @@ def _extract_date_range_request(t: str) -> Optional[DateRangeRequest]:
             n = int(n_word)
         else:
             n = WORD_NUMBERS.get(n_word.lower(), 1)
-        return DateRangeRequest(kind="last_n", phrase=m.group(0), n=n, unit=UNIT_WORDS[unit_word.lower()])
+        return DateRangeRequest(kind="last_n", phrase=m.group(0), n=n, unit=UNIT_WORDS[unit_word.lower()]), (m.start(), m.end())
 
-    return None
+    return None, None
 
 
 def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
@@ -217,6 +237,20 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         q.is_help = True
         return q
 
+    # Spans of `low` already claimed by an earlier extractor, so the topic-term loop at the
+    # end only ever reads text nothing else has already read -- this is what structurally
+    # prevents a word claimed by one field (a place name, a decision word, a count word) from
+    # being independently re-read as a topic term, instead of needing a growing STOPWORDS
+    # exclusion list to catch each case reactively after the fact.
+    consumed: list[tuple[int, int]] = []
+
+    def claim(m) -> None:
+        consumed.append((m.start(), m.end()))
+
+    # Authority ("city"/"county") is intentionally NOT span-masked: it's a whole-text
+    # boolean search (not a single clean match -- e.g. "county" can appear without "city"
+    # appearing at all), and both words are already in STOPWORDS, so leaving it unmasked
+    # doesn't risk a topic-term leak the way the decision/count vocabulary below did.
     if re.search(r"\bcity\b", low) and not re.search(r"\bcounty\b", low):
         q.authority = CITY
     elif re.search(r"\bcounty\b", low):
@@ -224,39 +258,70 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
 
     # References: explicit ("ref 2447", "application 268") always count; bare numbers
     # count when 5+ digits, or 3-4 digits that cannot be a year.
-    refs = [m.group(1) for m in REF_CONTEXT_RE.finditer(t)]
+    ref_matches = list(REF_CONTEXT_RE.finditer(t))
+    refs = [m.group(1) for m in ref_matches]
+    for m in ref_matches:
+        claim(m)
     for m in NUMBER_RE.finditer(t):
         num = m.group(1)
         if num in refs:
             continue
         if len(num) >= 5 or (len(num) <= 4 and not YEAR_RE.fullmatch(num)):
             refs.append(num)
+            claim(m)
     q.refs = list(dict.fromkeys(refs))
+    if q.refs:
+        q.evidence["refs"] = "explicit"
 
-    years = [int(y) for y in YEAR_RE.findall(t) if y not in q.refs]
+    year_matches = [m for m in YEAR_RE.finditer(t) if m.group(1) not in q.refs]
+    years = [int(m.group(1)) for m in year_matches]
     if years:
         q.year = years[0]
+        q.evidence["year"] = "explicit"
+    for m in year_matches:
+        claim(m)
 
-    wants_refused = bool(re.search(r"\brefus|\breject|\bturned down|\bdenied", low))
-    wants_granted = bool(re.search(r"\bgrant|\bapprov|\baccept|\bpermitted\b", low))
-    wants_conditional_only = bool(re.search(r"\bcondition", low)) and not wants_granted
+    # Decision/intent vocabulary: each matched word's span is consumed via finditer (not a
+    # single whole-text re.search), since several independent words across the sentence can
+    # each trigger "wants_refused"/"wants_granted" and all of them need to be masked out of
+    # the topic-term residual -- e.g. "refused and accepted" needs both words consumed.
+    refused_matches = list(REFUSED_RE.finditer(low))
+    granted_matches = list(GRANTED_RE.finditer(low))
+    condition_matches = list(CONDITION_RE.finditer(low))
+    why_matches = list(WHY_RE.finditer(low))
+    reasons_matches = list(REASONS_RE.finditer(low))
+    for ml in (refused_matches, granted_matches, condition_matches, why_matches, reasons_matches):
+        for m in ml:
+            claim(m)
+
+    wants_refused = bool(refused_matches)
+    wants_granted = bool(granted_matches)
+    wants_conditional_only = bool(condition_matches) and not wants_granted
     if wants_refused and wants_granted:
         # Both decision vocabularies named together ("refused and accepted applications",
         # "refused or granted") -- a real request for both, not one cancelling the other.
         q.decisions = ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+        q.evidence["decisions"] = "explicit"
     elif wants_refused:
         q.decision = "REFUSED" if not wants_conditional_only else None
+        if q.decision:
+            q.evidence["decision"] = "explicit"
     elif wants_granted or wants_conditional_only:
         q.decision = "CONDITIONAL"
-    elif re.search(r"\bwhy\b", low):
+        q.evidence["decision"] = "explicit"
+    elif why_matches:
         q.decision = "REFUSED"
-    q.wants_reasons = bool(re.search(r"\bwhy\b|\breasons?\b|\brefus|\breject", low))
-    q.wants_conditions = bool(re.search(r"\bconditions?\b", low))
-    q.wants_count = bool(re.search(
-        r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b|\bstatistics?\b|\bstats\b|\bbreakdown\b|\bsummary\b", low))
+        q.evidence["decision"] = "explicit"
+    q.wants_reasons = bool(why_matches or reasons_matches or refused_matches)
+    q.wants_conditions = bool(condition_matches)
+    count_matches = list(COUNT_RE.finditer(low))
+    for m in count_matches:
+        claim(m)
+    q.wants_count = bool(count_matches)
 
-    q.asks_item_text = bool(re.search(r"\bwhy\b|\breasons?\b|\bconditions?\b", low))
+    q.asks_item_text = bool(why_matches or reasons_matches or condition_matches)
 
+    month_matches = []
     for m in MONTH_RE.finditer(t):
         word = m.group(1)
         if word.lower() == "may":
@@ -264,15 +329,23 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
             before, after = t[:m.start()].lower().rstrip(), t[m.end():]
             if not (word == "May" or re.search(r"\b(in|of|during|since)$", before) or re.match(r"\s+20\d\d", after)):
                 continue
-        q.month = MONTHS[word.lower()]
-        break
+        month_matches.append(m)
+        if q.month is None:
+            q.month = MONTHS[word.lower()]
+            q.evidence["month"] = "explicit"
+    for m in month_matches:
+        claim(m)
 
-    q.date_range_request = _extract_date_range_request(t)
+    q.date_range_request, range_span = _extract_date_range_request(t)
+    if range_span:
+        consumed.append(range_span)
     if q.date_range_request and q.date_range_request.kind == "span":
         # A resolved span is a concrete range, not a single year/month: don't let the plain
         # year/month extraction above also narrow the query to one point inside that range.
         q.year = None
         q.month = None
+        q.evidence.pop("year", None)
+        q.evidence.pop("month", None)
 
     for m in PLACE_RE.finditer(t):
         place = m.group(1).strip(" '’-")
@@ -281,19 +354,37 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
                 or YEAR_RE.fullmatch(place) or place.isdigit()):
             continue
         q.place = place
+        q.evidence["place"] = "explicit"
+        claim(m)
         break
 
-    words = re.findall(r"[a-zA-Z][a-zA-Z\-]+", low)
-    place_words = set((q.place or "").lower().split())
+    residual = _mask(low, consumed)
+    words = re.findall(r"[a-zA-Z][a-zA-Z\-]+", residual)
     for w in words:
-        if w in STOPWORDS or w in place_words or len(w) < 3 or w in q.topic_terms:
+        if w in STOPWORDS or len(w) < 3 or w in q.topic_terms:
             continue
         q.topic_terms.append(w)
         q.topic_groups.append(TOPIC_SYNONYMS.get(w, [w]))
+    if q.topic_terms:
+        q.evidence["topic_terms"] = "explicit"
 
     if prior is not None:
         _apply_prior(q, t, prior)
     return q
+
+
+def _mask(text: str, spans: list[tuple[int, int]]) -> str:
+    """Return `text` with every (start, end) span in `spans` replaced by spaces, so the
+    residual stays the same length (keeping any other span math on it simple) but the words
+    inside consumed spans can never be re-read as topic terms."""
+    if not spans:
+        return text
+    chars = list(text)
+    for start, end in spans:
+        for i in range(start, end):
+            if 0 <= i < len(chars):
+                chars[i] = " "
+    return "".join(chars)
 
 
 def _apply_prior(q: ParsedQuestion, t: str, prior: Prior) -> None:
@@ -313,6 +404,7 @@ def _apply_prior(q: ParsedQuestion, t: str, prior: Prior) -> None:
         q.refs = [prior.ref]
         q.authority = q.authority or prior.authority
         q.carried_ref = True
+        q.evidence["refs"] = "context"
         return  # a carried reference answers about that one application; other filters don't apply
 
     if not is_continuation or q.refs:
@@ -321,22 +413,28 @@ def _apply_prior(q: ParsedQuestion, t: str, prior: Prior) -> None:
     if q.decision is None and not q.decisions and (prior.decision or prior.decisions):
         q.decision, q.decisions = prior.decision, list(prior.decisions)
         q.carried_filters.append("decision")
+        q.evidence["decision"] = "context"
     if q.year is None and q.month is None and q.date_range_request is None and not (q.date_from or q.date_to):
         if prior.date_from or prior.date_to:
             q.date_from, q.date_to = prior.date_from, prior.date_to
             q.carried_filters.append("date_range")
+            q.evidence["date_range"] = "context"
         elif prior.year:
             q.year = prior.year
             q.carried_filters.append("year")
+            q.evidence["year"] = "context"
         elif prior.month:
             q.month = prior.month
             q.carried_filters.append("month")
+            q.evidence["month"] = "context"
     if q.place is None and prior.place:
         q.place = prior.place
         q.carried_filters.append("place")
+        q.evidence["place"] = "context"
     if not q.topic_terms and prior.topic_terms:
         q.topic_terms, q.topic_groups = list(prior.topic_terms), [list(g) for g in prior.topic_groups]
         q.carried_filters.append("topic")
+        q.evidence["topic_terms"] = "context"
 
 
 def _add_months(year: int, month: int, delta: int) -> tuple[int, int]:

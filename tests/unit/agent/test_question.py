@@ -343,3 +343,61 @@ def test_prior_decisions_carry_over_on_continuation():
     q = parse_question("and what about applications in Clifden?", prior=prior)
     assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
     assert q.place == "Clifden"
+
+
+# --- span-masking mechanism (Phase 2): topic terms come from a residual with every
+# consumed span blanked out, not from filtering the whole text against STOPWORDS after the
+# fact. These lock in the three historical bugs the refactor exists to fix structurally.
+
+def test_span_masking_fixes_refused_in_last_n_months_bug():
+    # Historical bug: "refused"/"last"/"4"/"months" each independently re-read as a topic
+    # word by the old STOPWORDS-filter approach. Now their spans are consumed by the decision
+    # and date-range extractors before topic extraction ever runs, so there's no text left to
+    # misread as a topic.
+    q = parse_question("how many refused in the last 4 months?")
+    assert q.topic_terms == []
+    assert q.decision == "REFUSED" and q.wants_count
+    assert q.date_range_request is not None and q.date_range_request.kind == "last_n"
+
+
+def test_span_masking_fixes_refused_in_place_bug():
+    # Historical bug: "Clifden" claimed by PLACE_RE but still visible to the topic loop,
+    # since the old loop filtered against a `place_words` set built after the fact rather
+    # than removing the place's own span from the text it scanned.
+    q = parse_question("how many were refused in Clifden?")
+    assert q.place == "Clifden"
+    assert q.topic_terms == []
+    assert q.decision == "REFUSED"
+
+
+def test_span_masking_fixes_refused_and_accepted_for_months_bug():
+    # Historical bug: "refused", "accepted", "for last 2 months" all leaked into topic_terms
+    # because STOPWORDS had no entry for "accepted"/"want" yet.
+    q = parse_question("Tell me all about refused and accepted application for last 2 months!")
+    assert q.topic_terms == []
+    assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
+
+
+def test_evidence_set_explicit_for_fields_read_from_question_text():
+    q = parse_question("Conditions about flooding in Oughterard")
+    assert q.evidence["place"] == "explicit"
+    assert q.evidence["decision"] == "explicit"
+    assert q.evidence["topic_terms"] == "explicit"
+
+
+def test_evidence_set_context_for_fields_filled_from_prior():
+    from src.agent.question import Prior
+
+    prior = Prior(decisions=["REFUSED", "CONDITIONAL", "UNCONDITIONAL"], year=2026)
+    q = parse_question("and what about applications in Clifden?", prior=prior)
+    assert q.evidence["decisions" if "decisions" in q.evidence else "decision"] == "context"
+    assert q.evidence["place"] == "explicit"  # Clifden is read from this question's own text
+
+
+def test_evidence_context_for_carried_ref():
+    from src.agent.question import Prior
+
+    prior = Prior(ref="2447", authority=COUNTY)
+    q = parse_question("what about its conditions?", prior=prior)
+    assert q.refs == ["2447"]
+    assert q.evidence["refs"] == "context"
