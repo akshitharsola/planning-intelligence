@@ -3,7 +3,8 @@
 Usage:
     python scripts/run_agent_demo.py [--port 8020]
 
-Set AGENT_USE_OLLAMA=0 to never call Ollama (by default it is used only if it is running).
+Rules-only by default: Ollama is OFF unless you set AGENT_USE_OLLAMA=1 (or true/yes) to opt in
+(experimental; see docs/superpowers/plans/2026-12-03-llm-vs-rules-decision-brief.md).
 """
 
 import argparse
