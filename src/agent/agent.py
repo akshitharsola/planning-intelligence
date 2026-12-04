@@ -1,12 +1,16 @@
 """Planning Q&A agent: question -> structured, cited answer. Facts come only from the DB."""
 
-from datetime import date
+import json
+from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Callable, Optional
 
 from sqlalchemy.engine import Connection
 
 from src.agent import data
 from src.agent.question import COUNTY, ParsedQuestion, Prior, parse_question, resolve_date_range
+
+MISSES_LOG = Path(__file__).resolve().parents[2] / "logs" / "agent_misses.jsonl"
 
 MONTH_NAMES = [None, "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
@@ -23,6 +27,20 @@ EXAMPLES = [
     "Refused applications in Clifden in 2026",
     "Reasons for applications refused in March in Galway County",
 ]
+
+
+def _log_miss(text: str) -> None:
+    """Append-only record of a genuine parsing miss (the fallthrough `help` response, not the
+    greeting/explicit-help one), so real misses can be reviewed later to decide whether more
+    rules are needed. Demo-appropriate: a JSONL file, no new infra. Never let a logging failure
+    (permissions, disk full, missing directory) break the actual answer."""
+    try:
+        MISSES_LOG.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps({"ts": datetime.now(timezone.utc).isoformat(), "question": text})
+        with open(MISSES_LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass  # logging is a side-channel, never the user-facing answer
 
 
 def _fmt_date(v: Optional[str]) -> Optional[str]:
@@ -233,6 +251,7 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                                              date_from=q.date_from, date_to=q.date_to)
         return {"type": "list", "message": f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (Galway County and City)'}. The most recent are listed below.", "note": period_note, "results": rows, "total": total}
 
+    _log_miss(q.text)
     return {"type": "help", "message": "I couldn't tell what you're looking for. Try an application number, or a topic with a place or year.", "suggestions": EXAMPLES}
 
 
