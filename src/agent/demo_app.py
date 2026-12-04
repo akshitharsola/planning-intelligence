@@ -23,7 +23,7 @@ PAGE = Path(__file__).with_name("demo.html")
 
 app = FastAPI(title="Galway Planning Assistant (demo)")
 
-_use_llm = os.getenv("AGENT_USE_OLLAMA", "auto").lower()
+_use_llm = os.getenv("AGENT_USE_OLLAMA", "0").lower()
 _interpreter = None
 if _use_llm in ("auto", "1", "true", "yes") and ollama_available():
     _interpreter = make_ollama_interpreter()
