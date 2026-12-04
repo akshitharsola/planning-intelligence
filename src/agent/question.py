@@ -181,6 +181,13 @@ BETWEEN_RE = re.compile(
 REFUSED_RE = re.compile(r"\brefus\w*|\breject\w*|\bturned down\b|\bdenied\b", re.I)
 GRANTED_RE = re.compile(r"\bgrant\w*|\bapprov\w*|\baccept\w*|\bpermitted\b", re.I)
 CONDITION_RE = re.compile(r"\bcondition\w*", re.I)
+# Narrower than CONDITION_RE: only bare "condition"/"conditions", not "conditional"/
+# "conditionally". CONDITION_RE still does the masking (so "conditionally" is fully consumed
+# as a span and doesn't leak into topic_terms), but wants_conditions/asks_item_text must use
+# this narrower regex -- using the broad one for those flips them to True for questions like
+# "conditional permissions in 2026", which is not a request to see conditions text (pre-dates
+# the span-masking refactor; restored here).
+CONDITIONS_WORD_RE = re.compile(r"\bconditions?\b", re.I)
 WHY_RE = re.compile(r"\bwhy\b", re.I)
 REASONS_RE = re.compile(r"\breasons?\b", re.I)
 COUNT_RE = re.compile(
@@ -238,7 +245,7 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         q.is_help = True
         return q
 
-    # Spans of `low` already claimed by an earlier extractor, so the topic-term loop at the
+    # Spans of `t` already claimed by an earlier extractor, so the topic-term loop at the
     # end only ever reads text nothing else has already read -- this is what structurally
     # prevents a word claimed by one field (a place name, a decision word, a count word) from
     # being independently re-read as a topic term, instead of needing a growing STOPWORDS
@@ -286,11 +293,16 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
     # single whole-text re.search), since several independent words across the sentence can
     # each trigger "wants_refused"/"wants_granted" and all of them need to be masked out of
     # the topic-term residual -- e.g. "refused and accepted" needs both words consumed.
-    refused_matches = list(REFUSED_RE.finditer(low))
-    granted_matches = list(GRANTED_RE.finditer(low))
-    condition_matches = list(CONDITION_RE.finditer(low))
-    why_matches = list(WHY_RE.finditer(low))
-    reasons_matches = list(REASONS_RE.finditer(low))
+    # Matched against `t` (the original-case text), not `low`: all of these patterns already
+    # use re.I for case-insensitivity, and matching them against `t` keeps every span's
+    # (start, end) in the same index space as `t` itself. str.lower() can change a string's
+    # length for some Unicode characters (e.g. Turkish dotted İ becomes two chars), which would
+    # otherwise mis-index a span computed against `t` once it's masked onto `low`.
+    refused_matches = list(REFUSED_RE.finditer(t))
+    granted_matches = list(GRANTED_RE.finditer(t))
+    condition_matches = list(CONDITION_RE.finditer(t))
+    why_matches = list(WHY_RE.finditer(t))
+    reasons_matches = list(REASONS_RE.finditer(t))
     for ml in (refused_matches, granted_matches, condition_matches, why_matches, reasons_matches):
         for m in ml:
             claim(m)
@@ -302,7 +314,7 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         # Both decision vocabularies named together ("refused and accepted applications",
         # "refused or granted") -- a real request for both, not one cancelling the other.
         q.decisions = ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
-        q.evidence["decisions"] = "explicit"
+        q.evidence["decision"] = "explicit"
     elif wants_refused:
         q.decision = "REFUSED" if not wants_conditional_only else None
         if q.decision:
@@ -314,13 +326,17 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         q.decision = "REFUSED"
         q.evidence["decision"] = "explicit"
     q.wants_reasons = bool(why_matches or reasons_matches or refused_matches)
-    q.wants_conditions = bool(condition_matches)
-    count_matches = list(COUNT_RE.finditer(low))
+    # Narrow regex here on purpose: only bare "condition(s)" should set wants_conditions, not
+    # "conditional"/"conditionally" (see CONDITIONS_WORD_RE comment above). condition_matches
+    # (the broad CONDITION_RE) is still used for masking and for the decision vocabulary above.
+    conditions_word_matches = list(CONDITIONS_WORD_RE.finditer(t))
+    q.wants_conditions = bool(conditions_word_matches)
+    count_matches = list(COUNT_RE.finditer(t))
     for m in count_matches:
         claim(m)
     q.wants_count = bool(count_matches)
 
-    q.asks_item_text = bool(why_matches or reasons_matches or condition_matches)
+    q.asks_item_text = bool(why_matches or reasons_matches or conditions_word_matches)
 
     month_matches = []
     for m in MONTH_RE.finditer(t):
@@ -359,7 +375,10 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         claim(m)
         break
 
-    residual = _mask(low, consumed)
+    # Mask `t` (not `low`) directly, since every span above was computed against `t`'s own
+    # index space -- lowercasing only after masking avoids any mismatch from str.lower()
+    # changing a string's length for certain Unicode characters (see comment above).
+    residual = _mask(t, consumed).lower()
     words = re.findall(r"[a-zA-Z][a-zA-Z\-]+", residual)
     for w in words:
         if w in STOPWORDS or len(w) < 3 or w in q.topic_terms:

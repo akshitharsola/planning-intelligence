@@ -354,6 +354,45 @@ def test_single_decision_wording_is_unaffected_by_decisions_support():
     assert parse_question("refused applications in Clifden in 2026").decision == "REFUSED"
 
 
+def test_conditional_word_does_not_trigger_wants_conditions():
+    # Regression: the span-masking refactor introduced a broad CONDITION_RE (matching
+    # "condition", "conditions", "conditional", "conditionally", ...) for masking purposes,
+    # but it got reused for wants_conditions/asks_item_text too, so "conditional" alone wrongly
+    # started setting both. Only bare "condition"/"conditions" should set them.
+    q = parse_question("Show conditional permissions in 2026")
+    assert q.wants_conditions is False
+    assert q.asks_item_text is False
+
+
+def test_conditional_approval_wording_does_not_trigger_wants_conditions():
+    q = parse_question("applications with conditional approval")
+    assert q.wants_conditions is False
+    assert q.asks_item_text is False
+
+
+def test_conditionally_granted_wording_does_not_trigger_wants_conditions():
+    q = parse_question("conditionally granted applications in 2026")
+    assert q.wants_conditions is False
+    assert q.asks_item_text is False
+
+
+def test_conditional_word_is_still_masked_out_of_topic_terms():
+    # The fix for wants_conditions/asks_item_text must not stop "conditional"/"conditionally"
+    # from being masked as part of the decision vocabulary -- they should still be consumed
+    # and never leak into topic_terms.
+    q = parse_question("Show conditional permissions in 2026")
+    assert "conditional" not in q.topic_terms
+    q = parse_question("conditionally granted applications in 2026")
+    assert "conditionally" not in q.topic_terms
+
+
+def test_bare_conditions_word_still_triggers_wants_conditions():
+    # Unaffected by the fix above: bare "condition"/"conditions" must keep working.
+    q = parse_question("What conditions apply to 2661255?")
+    assert q.wants_conditions is True
+    assert q.asks_item_text is True
+
+
 def test_prior_decisions_carry_over_on_continuation():
     from src.agent.question import Prior
 
@@ -396,6 +435,20 @@ def test_span_masking_fixes_refused_and_accepted_for_months_bug():
     assert q.decisions == ["REFUSED", "CONDITIONAL", "UNCONDITIONAL"]
 
 
+def test_unicode_length_changing_lowercase_does_not_misalign_mask():
+    # Regression: Turkish dotted İ becomes two characters ("i̇") when lowercased in Python, so
+    # matching decision/count vocabulary against `t` (original case) but masking the matched
+    # spans onto `low` (lowercased) could mis-index the mask once such a character appears
+    # before the match point, corrupting the topic-term residual. Extraction and masking now
+    # both happen against `t` consistently, so this stays well-formed.
+    q = parse_question("İİİİ refused in Clifden in 2026")
+    assert q.decision == "REFUSED"
+    assert q.place == "Clifden"
+    assert q.year == 2026
+    assert "refused" not in q.topic_terms
+    assert "clifden" not in q.topic_terms
+
+
 def test_evidence_set_explicit_for_fields_read_from_question_text():
     q = parse_question("Conditions about flooding in Oughterard")
     assert q.evidence["place"] == "explicit"
@@ -408,7 +461,7 @@ def test_evidence_set_context_for_fields_filled_from_prior():
 
     prior = Prior(decisions=["REFUSED", "CONDITIONAL", "UNCONDITIONAL"], year=2026)
     q = parse_question("and what about applications in Clifden?", prior=prior)
-    assert q.evidence["decisions" if "decisions" in q.evidence else "decision"] == "context"
+    assert q.evidence["decision"] == "context"
     assert q.evidence["place"] == "explicit"  # Clifden is read from this question's own text
 
 
