@@ -59,6 +59,23 @@ def test_statistics_breakdown_summary_trigger_wants_count_and_are_not_topics():
         assert q.topic_terms == [], text
 
 
+def test_generic_filler_words_are_not_topics_even_when_unmasked():
+    # Phase 3 (defense in depth, on top of Task 2's masking): a generic filler word that no
+    # other extractor claims a span for -- so it reaches the topic-term loop as real residual
+    # text, not a masking bug -- must still not become a topic term. Before this change,
+    # "matter"/"thing"/"issue"/"kind"/"really"/"whole" were real English words that passed the
+    # length/character-class check and weren't yet in STOPWORDS, so they'd have been accepted.
+    assert parse_question("how many refused last 4 months regarding this matter").topic_terms == []
+    assert parse_question("tell me about refusals, any kind of issue really").topic_terms == []
+    assert parse_question("refusals about the whole thing").topic_terms == []
+
+
+def test_genuine_planning_vocabulary_still_extracted_as_topic():
+    # The filler-word tightening above must not become so broad it swallows real topics.
+    q = parse_question("refusals about parking and heritage")
+    assert q.topic_terms == ["parking", "heritage"]
+
+
 def test_help():
     assert parse_question("help").is_help
 

@@ -27,6 +27,7 @@ STOPWORDS = set(
     january february march april may june july august september october november december
     jan feb mar apr jun jul aug sep sept oct nov dec month months last past tell
     week weeks day days
+    matter matters thing things issue issues kind sort really actually basically whole
     s t""".split()
 )
 
