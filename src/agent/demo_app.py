@@ -21,7 +21,7 @@ from src.core.db.session import engine
 
 PAGE = Path(__file__).with_name("demo.html")
 
-app = FastAPI(title="Galway Planning Assistant (demo)")
+app = FastAPI(title="Planning Assistant (demo)")
 
 _use_llm = os.getenv("AGENT_USE_OLLAMA", "0").lower()
 _interpreter = None

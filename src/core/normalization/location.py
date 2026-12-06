@@ -21,7 +21,17 @@ GALWAY_AREAS = [
     "galway city", "galway", "co. galway",
 ]
 
-_EIRCODE_RE = re.compile(r"H\d[A-Z\d] ?[A-Z0-9]{4}", re.IGNORECASE)
+# General Irish Eircode format: 3-char routing key (letter + 2 digits, or D6W)
+# using Ireland's 15-letter Eircode alphabet (excludes B, G, I, J, L, M, O, Q,
+# S, U, Z), optional space, and 4-char alphanumeric unique identifier with at
+# least one digit and one letter to prevent false positives on road numbers
+# followed by English words or years (e.g. "N67 road", "N67 part", "N67 2026").
+_EIRCODE_RE = re.compile(
+    r"\b(?:[AC-FHKNPRTV-Y]\d{2}|D6W) ?"
+    r"(?=[AC-FHKNPRTV-Y0-9]{0,3}\d)(?=[AC-FHKNPRTV-Y0-9]{0,3}[AC-FHKNPRTV-Y])"
+    r"[AC-FHKNPRTV-Y0-9]{4}\b",
+    re.IGNORECASE,
+)
 _AT_RE = re.compile(
     r"\b(?:at|on lands at|located at|situate at|situate[d]? at|at lands at)\s+",
     re.IGNORECASE,

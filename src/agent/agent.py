@@ -8,7 +8,7 @@ from typing import Callable, Optional
 from sqlalchemy.engine import Connection
 
 from src.agent import data
-from src.agent.question import COUNTY, ParsedQuestion, Prior, parse_question, resolve_date_range
+from src.agent.question import ParsedQuestion, Prior, parse_question, resolve_date_range
 
 MISSES_LOG = Path(__file__).resolve().parents[2] / "logs" / "agent_misses.jsonl"
 
@@ -159,7 +159,7 @@ def _next_prior(q: ParsedQuestion, result: dict) -> dict:
 
 def _answer(conn: Connection, q: ParsedQuestion) -> dict:
     if q.is_help or not q.text:
-        return {"type": "help", "message": "Ask about a Galway planning application by its reference number, or search the councils' reasons and conditions by topic, place and year.", "suggestions": EXAMPLES}
+        return {"type": "help", "message": "Ask about a planning application by its reference number, or search the councils' reasons and conditions by topic, place and year.", "suggestions": EXAMPLES}
 
     if q.place and not data.place_exists(conn, q.place):
         return {"type": "not_found", "message": f"I couldn't find any applications with \"{q.place}\" in the address.", "suggestions": EXAMPLES[:4]}
@@ -169,12 +169,17 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
         apps = data.find_applications(conn, ref, q.authority)
         if not apps:
             where = f" in {q.authority}" if q.authority else ""
-            return {"type": "not_found", "message": f"There is no application {ref}{where} in our Galway records.", "suggestions": EXAMPLES[:3]}
+            return {"type": "not_found", "message": f"There is no application {ref}{where} in our records.", "suggestions": EXAMPLES[:3]}
         if len(apps) > 1:
+            auths = list(dict.fromkeys(a["planning_authority"] for a in apps))
+            if len(auths) == 2:
+                which = f"both {auths[0]} and {auths[1]}"
+            else:
+                which = f"multiple councils ({', '.join(auths)})"
             return {
                 "type": "clarify",
-                "message": f"Reference {ref} exists in both Galway County Council and Galway City Council. Which one do you mean?",
-                "suggestions": [f"County application {ref}", f"City application {ref}"],
+                "message": f"Reference {ref} exists in {which}. Which one do you mean?",
+                "suggestions": [f"{auth} application {ref}" for auth in auths],
                 "applications": apps,
             }
         return _application_answer(conn, q, apps[0])
@@ -209,9 +214,9 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                                          month=q.month, date_from=q.date_from, date_to=q.date_to)
             what = {"refusal_reason": "refused applications", "condition": "granted applications"}.get(kind, "applications")
             return {"type": "count", "message": f"{total} {what} have a {'reason' if kind == 'refusal_reason' else 'reason or condition'} mentioning \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
-                    "note": "Counted from checked reasons and conditions (Galway County and City, 2026).", "counts": {"matching applications": total}}
+                    "note": "Counted from checked reasons and conditions (2026).", "counts": {"matching applications": total}}
         counts = data.count_by_decision(conn, q.authority, q.year, q.place, month=q.month, date_from=q.date_from, date_to=q.date_to)
-        where = "" if q.authority else " across Galway County and City councils"
+        where = "" if q.authority else " across all councils"
         if q.decisions:
             n = sum(counts.get(d, 0) for d in q.decisions)
             return {"type": "count", "message": f"{n:,} applications were refused or granted{_scope(q)}{where}.", "counts": counts, "note": period_note}
@@ -226,7 +231,7 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
                                             month=q.month, date_from=q.date_from, date_to=q.date_to)
         if not total:
             return {"type": "search", "message": f"No checked reasons or conditions mention \"{' '.join(q.topic_terms)}\"{_scope(q)}.",
-                    "note": period_note or "Reasons and conditions cover Galway County and City decisions from 2026.", "results": [], "total": 0}
+                    "note": period_note or "Reasons and conditions cover checked council decisions from 2026.", "results": [], "total": 0}
         shown = min(total, len(results))
         return {"type": "search", "message": f"{total} application{'s' if total != 1 else ''} with a matching {'refusal reason' if kind == 'refusal_reason' else 'condition' if kind == 'condition' else 'reason or condition'}{_scope(q)}. Showing the {shown} best matches.",
                 "results": results, "total": total, "note": period_note}
@@ -237,19 +242,19 @@ def _answer(conn: Connection, q: ParsedQuestion) -> dict:
         what = {"REFUSED": "reasons for refusal", "CONDITIONAL": "conditions"}.get(q.decision, "reasons and conditions")
         if not total:
             return {"type": "not_found", "message": f"No applications were decided{_scope(q)}.", "note": period_note, "suggestions": EXAMPLES[:4]}
-        msg = f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (Galway County and City)'}. "
+        msg = f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (all councils)'}. "
         if with_text:
             msg += (f"The council's {what} are available for {with_text:,} of them; "
                     f"the {len(rows)} most recent are shown below, quoted from the council's notices.")
         else:
             msg += f"None of them has checked {what} in our records."
-        note = " ".join(n for n in [period_note, "Reasons and conditions cover Galway County and City decisions from 2026." if with_text < total else None] if n)
+        note = " ".join(n for n in [period_note, "Reasons and conditions cover checked council decisions from 2026." if with_text < total else None] if n)
         return {"type": "reasons_list", "message": msg, "note": note or None, "results": rows, "total": total}
 
     if q.decision or q.decisions or q.year or q.month or q.place or q.authority or q.date_from or q.date_to:
         total, rows = data.list_applications(conn, q.authority, q.year, q.decisions or q.decision, q.place, month=q.month,
                                              date_from=q.date_from, date_to=q.date_to)
-        return {"type": "list", "message": f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (Galway County and City)'}. The most recent are listed below.", "note": period_note, "results": rows, "total": total}
+        return {"type": "list", "message": f"{total:,} application{'s' if total != 1 else ''}{_scope(q)}{'' if q.authority else ' (all councils)'}. The most recent are listed below.", "note": period_note, "results": rows, "total": total}
 
     _log_miss(q.text)
     return {"type": "help", "message": "I couldn't tell what you're looking for. Try an application number, or a topic with a place or year.", "suggestions": EXAMPLES}

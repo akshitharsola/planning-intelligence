@@ -23,13 +23,32 @@ _SOURCE_TYPE_TO_STATUS = {
     "received": ("Received", "APPLICATION_RECEIVED"),
     "granted": ("Granted", "DECISION_GRANTED"),
     "refused": ("Refused", "DECISION_REFUSED"),
+    "withdrawn": ("Withdrawn", "APPLICATION_WITHDRAWN"),
     "invalid": ("Invalid", "APPLICATION_INVALID"),
     "firvalidated": ("Received", "APPLICATION_RECEIVED"),
     "further_recd": ("Further Info", "FURTHER_INFORMATION_RECEIVED"),
     "further_reqd": ("Further Info", "FURTHER_INFORMATION_REQUESTED"),
+    "appeals_lodged": ("Appeal Lodged", "APPEAL_LODGED"),
+    "decisions_notified": ("Appeal Decision Notified", "APPEAL_DECIDED"),
 }
 
 _UNRECOGNIZED_STATUS = ("Unknown/Needs Review", "STATUS_UNRECOGNIZED")
+
+_AUTHORITY_SUFFIX_RE = re.compile(
+    r"\s+(?:City and County Council|City Council|County Council)$",
+    re.IGNORECASE,
+)
+
+
+def _derive_county(region_config: dict) -> str:
+    """Return the county name from region_config['county'], falling back to
+    stripping the trailing council suffix from planning_authority for minimal
+    configs (e.g. unit test fixtures)."""
+    explicit = str(region_config.get("county") or "").strip()
+    if explicit:
+        return explicit
+    authority = str(region_config.get("planning_authority") or "").strip()
+    return _AUTHORITY_SUFFIX_RE.sub("", authority).strip()
 
 
 def normalize_row(raw_row: dict, source_type: str, region_config: dict,
@@ -37,7 +56,7 @@ def normalize_row(raw_row: dict, source_type: str, region_config: dict,
     file_number = str(raw_row.get("file_number", "")).strip()
     if not file_number:
         raise ValueError(
-            f"City record missing file_number (source_file={source_file!r}); "
+            f"Record missing file_number (source_file={source_file!r}); "
             "refusing to normalize a row with a blank natural-key component."
         )
 
@@ -47,8 +66,15 @@ def normalize_row(raw_row: dict, source_type: str, region_config: dict,
     description = raw_row.get("description", "")
     location = extract_location(description)
 
+    site_county = _derive_county(region_config)
+    site_locality = location["area"] if site_county.lower() == "galway" else None
+    source_system = (
+        str(region_config.get("source_system") or "").strip()
+        or f"{region_config['planning_authority']} Weekly Lists PDF"
+    )
+
     date_received = _parse_date(raw_row.get("date_received")) or datetime.now().date()
-    decision_date = _parse_date(raw_row.get("mo_date"))
+    decision_date = _parse_date(raw_row.get("mo_date") or raw_row.get("decision_date"))
 
     return ApplicationCreate(
         planning_authority=region_config["planning_authority"],
@@ -56,9 +82,9 @@ def normalize_row(raw_row: dict, source_type: str, region_config: dict,
         application_ref=file_number,
         applicant_name=raw_row.get("applicant", ""),
         site_address=location["address"],
-        site_locality=location["area"],
+        site_locality=site_locality,
         eircode=location["eircode"] or None,
-        site_county="Galway",
+        site_county=site_county or None,
         development_description=description,
         application_type=_expand_app_type(raw_row.get("app_type", "")),
         planning_status_current=status,
@@ -72,7 +98,7 @@ def normalize_row(raw_row: dict, source_type: str, region_config: dict,
             ipc_licence=_flag_yes(raw_row.get("ipc_licence", "")),
             waste_licence=_flag_yes(raw_row.get("waste_licence", "")),
         ),
-        source_system="Galway City Weekly Lists PDF",
+        source_system=source_system,
         source_file=source_file,
         raw_payload_json=raw_row,
     )

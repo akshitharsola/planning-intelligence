@@ -1,5 +1,8 @@
 source_entity: GALWAY_COUNTY_COUNCIL
 planning_authority: Galway County Council
+county: Galway
+market_entity:
+  - GALWAY_COUNTY
 parser_family: arcgis_feature_service
 
 # Public, no-auth ArcGIS Feature Service confirmed live (verified via direct

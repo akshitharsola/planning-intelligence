@@ -38,7 +38,7 @@ def test_explicit_help_greeting_does_not_log(tmp_path, monkeypatch):
     result = _answer(None, q)
 
     assert result["type"] == "help"
-    assert result["message"].startswith("Ask about a Galway planning application")
+    assert result["message"].startswith("Ask about a planning application")
     assert _read_lines(log_path) == []
 
 

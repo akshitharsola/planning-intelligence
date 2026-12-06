@@ -1,12 +1,111 @@
 """Rule-based question understanding. Deterministic, so the demo never guesses."""
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
 import re
 from typing import Optional
 
+from src.pipelines.discover import load_region_config
+
+# Legacy Galway authority constants kept for backwards compatibility with
+# callers/tests (e.g. llm.py, test_question.py). Council resolution itself is
+# config-driven via _load_authority_patterns() below, not restricted to these two.
 COUNTY = "Galway County Council"
 CITY = "Galway City Council"
+
+_CONFIG_ROOT = Path(__file__).resolve().parents[2] / "config"
+
+
+@lru_cache(maxsize=4)
+def _load_authority_patterns(
+    config_root: Path = _CONFIG_ROOT,
+) -> tuple[tuple[re.Pattern, str], ...]:
+    """Build ordered (regex, planning_authority) matchers from config/<county>/<region>.yaml.
+
+    Reuses src.pipelines.discover.load_region_config() and skips multi-authority
+    configs (such as config/dhlgh/galway.yaml, which uses plural `planning_authorities`).
+    Patterns are sorted longest/most-specific first so e.g. 'Clare County Council'
+    matches before 'Clare County' before bare 'Clare'. A bare county name is only
+    registered when exactly one configured authority belongs to that county — so
+    'Clare' unambiguously resolves to 'Clare County Council', while bare 'Galway'
+    remains ambiguous between Galway City and Galway County.
+    """
+    entries: list[tuple[str, str]] = []
+    for cfg_path in sorted(config_root.glob("*/*.yaml")):
+        cfg = load_region_config(cfg_path)
+        if not isinstance(cfg, dict):
+            continue
+        authority = cfg.get("planning_authority")
+        if not isinstance(authority, str) or not authority.strip():
+            continue
+        county = str(cfg.get("county") or "").strip()
+        entries.append((authority.strip(), county))
+
+    county_counts = Counter(c.lower() for _, c in entries if c)
+
+    candidates: list[tuple[int, str, re.Pattern, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(pattern_str: str, specificity: int, authority: str) -> None:
+        key = (pattern_str, authority)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append((specificity, pattern_str, re.compile(pattern_str, re.I), authority))
+
+    for authority, county in entries:
+        words = authority.split()
+        # 1. Exact full authority name ("Clare County Council", "Galway City Council")
+        full_pat = r"\b" + r"\s+".join(re.escape(w) for w in words) + r"\b"
+        add(full_pat, len(authority) + 100, authority)
+
+        # 2. Authority without trailing "Council" ("Clare County", "Galway City")
+        if len(words) >= 2 and words[-1].lower() == "council":
+            short = " ".join(words[:-1])
+            short_pat = r"\b" + r"\s+".join(re.escape(w) for w in words[:-1]) + r"\b"
+            add(short_pat, len(short) + 50, authority)
+
+        # 3. Natural reversed phrasings ("County Clare", "Co. Clare", "City of Galway")
+        low_auth = authority.lower()
+        if low_auth.endswith(" county council") and not low_auth.endswith(" city and county council"):
+            base = authority[: -len(" county council")].strip()
+            if base:
+                rev_pat = r"\b(?:County|Co\.?)\s+" + re.escape(base) + r"\b"
+                add(rev_pat, len(base) + 40, authority)
+        elif low_auth.endswith(" city council"):
+            base = authority[: -len(" city council")].strip()
+            if base:
+                rev_pat = r"\bCity\s+of\s+" + re.escape(base) + r"\b"
+                add(rev_pat, len(base) + 40, authority)
+
+        # 4. Bare county name ONLY when unambiguous (unique configured council for that county)
+        if county and county_counts[county.lower()] == 1:
+            bare_pat = r"\b" + re.escape(county) + r"\b"
+            add(bare_pat, len(county), authority)
+
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    return tuple((pat, auth) for _, _, pat, auth in candidates)
+
+
+def _extract_authority(
+    t: str, config_root: Path = _CONFIG_ROOT
+) -> tuple[Optional[str], list[tuple[int, int]]]:
+    """Match a named council from config (claiming its span) or fall back to
+    legacy bare 'city'/'county' keywords."""
+    for pat, authority in _load_authority_patterns(config_root):
+        m = pat.search(t)
+        if m:
+            return authority, [(m.start(), m.end())]
+
+    low = t.lower()
+    if re.search(r"\bcity\b", low) and not re.search(r"\bcounty\b", low):
+        return CITY, []
+    if re.search(r"\bcounty\b", low):
+        return COUNTY, []
+    return None, []
 
 # Words that are noise for topic-term extraction, but NOT removed from the question before
 # the range regexes below run -- "last", "since", "between", "months" etc. carry real meaning
@@ -255,14 +354,14 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
     def claim(m) -> None:
         consumed.append((m.start(), m.end()))
 
-    # Authority ("city"/"county") is intentionally NOT span-masked: it's a whole-text
-    # boolean search (not a single clean match -- e.g. "county" can appear without "city"
-    # appearing at all), and both words are already in STOPWORDS, so leaving it unmasked
-    # doesn't risk a topic-term leak the way the decision/count vocabulary below did.
-    if re.search(r"\bcity\b", low) and not re.search(r"\bcounty\b", low):
-        q.authority = CITY
-    elif re.search(r"\bcounty\b", low):
-        q.authority = COUNTY
+    # Named council extraction (config-driven) claims its matched span so
+    # council names like "Clare" or "County Clare" are neither re-read as a
+    # place by PLACE_RE nor leaked into topic_terms. Legacy bare "city"/"county"
+    # fallback leaves authority_spans empty (both words are already in STOPWORDS).
+    q.authority, authority_spans = _extract_authority(t)
+    if q.authority:
+        q.evidence["authority"] = "explicit"
+        consumed.extend(authority_spans)
 
     # References: explicit ("ref 2447", "application 268") always count; bare numbers
     # count when 5+ digits, or 3-4 digits that cannot be a year.
@@ -365,6 +464,9 @@ def parse_question(text: str, prior: Optional[Prior] = None) -> ParsedQuestion:
         q.evidence.pop("month", None)
 
     for m in PLACE_RE.finditer(t):
+        p_start, p_end = m.start(1), m.end(1)
+        if any(p_start < a_end and a_start < p_end for a_start, a_end in authority_spans):
+            continue
         place = m.group(1).strip(" '’-")
         first = place.split()[0].lower() if place else ""
         if (place.lower() in STOPWORDS or first in MONTHS or first in STOPWORDS

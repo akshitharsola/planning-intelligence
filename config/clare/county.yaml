@@ -1,0 +1,95 @@
+source_entity: CLARE_COUNTY_COUNCIL
+planning_authority: Clare County Council
+county: Clare
+# Deferred product decision: no market entity assigned to Clare yet.
+market_entity: []
+parser_family: pdf_table_lines
+base_url: "https://www.clarecoco.ie"
+weekly_list_url: "https://www.clarecoco.ie/planning-and-building/make-planning-application/search-planning-applications/planning-lists"
+pdf_url_pattern: "https://www.clarecoco.ie/sites/default/files/planning-notices-lists/{year}-{week:02d}/{filename}"
+lookback_months: 24
+
+# Order matters: more specific substrings (e.g. further-information-received)
+# must be checked before shorter ones (e.g. received).
+pdf_patterns:
+  further_recd:
+    - "furtherinforec"
+    - "further-information-received"
+    - "further-information-recevied"
+  further_reqd:
+    - "furtherinforeq"
+    - "further-information-requested"
+  appeals_lodged:
+    - "appeallodged"
+    - "appeals-lodged"
+  decisions_notified:
+    - "decisionnotified"
+    - "decisions-notified"
+  granted:
+    - "granted"
+  refused:
+    - "refused"
+  withdrawn:
+    - "withdrawn"
+  invalid:
+    - "invalid"
+  received:
+    - "received"
+
+# Excluded until REDIII list schemas are verified against real samples.
+pdf_exclude_patterns:
+  - "rediii"
+
+# Column headers confirmed against real Clare weekly-list samples across all
+# 9 categories (Received, Granted, Refused, Withdrawn, Invalid, Furtherinforec,
+# Furtherinforeq, AppealLodged, Decisionnotified). Note: "decision date" MUST
+# be listed explicitly so it is not fuzzy-matched to "decision" on AppealLodged
+# and Decisionnotified lists. "certificate number" / "date of decision" were
+# not observed on any Clare weekly list (carried over from Galway City only as
+# harmless aliases).
+column_map:
+  "file number": file_number
+  "file no": file_number
+  "applicants name and address": applicant
+  "applicants name": applicant
+  "applicant name": applicant
+  "applicant's name": applicant
+  "app. type": app_type
+  "app type": app_type
+  "type": app_type
+  "date received": date_received
+  "appn. received": date_received
+  "appn received": date_received
+  "date invalid": date_invalid
+  "fi req. date": fi_req_date
+  "f.i. request date": fi_req_date
+  "withdrawn date": withdrawn_date
+  "development description and location": description
+  "development description": description
+  "description": description
+  "eis recd.": eis
+  "eis recd": eis
+  "eis": eis
+  "prot. stru": protected_structure
+  "prot stru": protected_structure
+  "protected structure": protected_structure
+  "ipc lic.": ipc_licence
+  "ipc lic": ipc_licence
+  "waste lic.": waste_licence
+  "waste lic": waste_licence
+  "m.o. date": mo_date
+  "m.o date": mo_date
+  "mo date": mo_date
+  "m.o. number": mo_number
+  "m.o number": mo_number
+  "mo number": mo_number
+  "decision date": decision_date
+  "date of decision": decision_date
+  "l.a. dec.": la_decision
+  "l.a. dec": la_decision
+  "a.c.p. date": appeal_date
+  "a.c.p. dec. date": appeal_decision_date
+  "a.c.p. dec date": appeal_decision_date
+  "decision": decision
+  "certificate number": cert_number
+  "cert. no.": cert_number

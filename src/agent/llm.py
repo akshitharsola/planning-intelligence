@@ -15,7 +15,7 @@ import requests
 
 from src.agent.question import COUNTY, CITY, STOPWORDS, TOPIC_SYNONYMS, ParsedQuestion
 
-PROMPT = """You turn questions about Galway planning applications into JSON search filters.
+PROMPT = """You turn questions about Irish planning applications into JSON search filters.
 Return ONLY a JSON object with these keys (use null when not mentioned):
   "decision": "REFUSED" or "CONDITIONAL" or null
   "year": a 4-digit year or null
