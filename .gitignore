@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
 data/*/*/temp/*
 !data/*/*/temp/.gitkeep
 data/*/*/raw/*
