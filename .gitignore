@@ -6,6 +6,11 @@ __pycache__/
 !.env.example
 data/*/*/temp/*
 !data/*/*/temp/.gitkeep
+# Clare County parser tests load real downloaded sample PDFs by filename
+# (tests/unit/parsers/test_clare_county_pdf_lines.py) -- these are
+# committed test fixtures, not disposable scratch downloads.
+!data/clare/county/temp/samples/
+!data/clare/county/temp/samples/*.pdf
 data/*/*/raw/*
 !data/*/*/raw/.gitkeep
 postgres-data/
