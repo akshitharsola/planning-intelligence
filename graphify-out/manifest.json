@@ -1260,9 +1260,9 @@
     "semantic_hash": ""
   },
   "src/agent/agent.py": {
-    "mtime": 1796569378.8363457,
-    "seen": 1796569430.435252,
-    "ast_hash": "b186dadb8d119ba0b56a3d6783f191b2",
+    "mtime": 1796582374.7065725,
+    "seen": 1796582575.2979379,
+    "ast_hash": "441f6d76ef0d8a6122260bb9ffac0d64",
     "semantic_hash": ""
   },
   "src/agent/data.py": {
@@ -1512,9 +1512,9 @@
     "semantic_hash": ""
   },
   "tests/integration/test_agent_applications_view.py": {
-    "mtime": 1796581742.3688369,
-    "seen": 1796581797.5921412,
-    "ast_hash": "f793c97030e2764a239a4e11d8ac9030",
+    "mtime": 1796582491.9542103,
+    "seen": 1796582575.298013,
+    "ast_hash": "96211b3354dd1137734fba0f7bdfe6f7",
     "semantic_hash": ""
   },
   "tests/unit/agent/test_agent_applications_view_contract.py": {

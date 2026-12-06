@@ -207,6 +207,71 @@ def test_clare_refused_application_returns_honest_not_in_records_and_capability_
             trans.rollback()
 
 
+def test_clare_granted_application_does_not_assert_unknown_conditions():
+    """A granted Clare application (Tier 1, no decision-documents pipeline) must not
+    claim conditions exist that the source never recorded. Clare's weekly PDF lists
+    only say 'Granted' -- there is no conditional/unconditional distinction -- so the
+    agent must say conditions are simply not recorded by this council's source,
+    rather than 'Granted with conditions' followed by 'not in our records' (which
+    wrongly implies a notice should exist but is missing). Runs inside a rolled-back
+    transaction so nothing is persisted to the shared DB."""
+    synth_ref = "99887744"
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            conn.execute(
+                sa.text(
+                    """
+                    INSERT INTO applications (
+                        id, planning_authority, source_entity, application_ref,
+                        applicant_name, site_address, site_county,
+                        development_description, application_type,
+                        planning_status_current, status_event_type,
+                        date_received, decision_date,
+                        further_information_flag, protected_structure_flag,
+                        eia_eis_flag, other_regulatory_flags,
+                        source_system, source_file, source_ingested_at,
+                        raw_payload_json, commuter_belt_flag
+                    ) VALUES (
+                        :id, 'Clare County Council', 'CLARE_COUNTY_COUNCIL', :ref,
+                        'Synthetic Applicant', 'Ennis, Co. Clare', 'Clare',
+                        'Synthetic granted dwelling', 'PERMISSION',
+                        'Granted', 'DECISION_GRANTED',
+                        :recd, :dec_date,
+                        false, false,
+                        false, '{}'::json,
+                        'Clare County Council Weekly Lists PDF', 'Granted_test.pdf', :now,
+                        '{}'::json, false
+                    )
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "ref": synth_ref,
+                    "recd": date(2026, 8, 1),
+                    "dec_date": date(2026, 11, 10),
+                    "now": datetime(2026, 12, 6, 12, 0, 0),
+                },
+            )
+
+            apps = data.find_applications(conn, synth_ref, "Clare County Council")
+            assert len(apps) == 1
+            app = apps[0]
+            assert app["decision"] == "CONDITIONAL"
+            assert app["has_appeal_tracking"] is False
+            assert app["has_decision_reasons"] is False
+
+            ans = answer_question(conn, f"What conditions apply to {synth_ref}?")
+            assert ans["type"] == "application"
+            assert ans["items"] == []
+            assert "not recorded by this council's source" in ans["message"]
+            # Must NOT claim conditions exist but are missing from our records --
+            # that would misrepresent a known gap in the source as a lookup failure.
+            assert "conditions for this decision are not in our records" not in ans["message"].lower()
+        finally:
+            trans.rollback()
+
+
 def test_tier2_takes_precedence_and_sets_has_geometry_true_when_geometry_present():
     """Verify both capability flags (has_appeal_tracking, has_geometry) and
     deduplication when a row exists in both applications and dhlgh_applications.

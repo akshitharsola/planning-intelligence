@@ -55,6 +55,13 @@ def _decision_phrase(app: dict) -> str:
     if dec == "REFUSED":
         return f"Refused on {when}." if when else "Refused."
     if dec == "CONDITIONAL":
+        # "CONDITIONAL" is also the filter value for a plain "granted" (see question.py's
+        # GRANTED_RE handling) -- for a council whose source never records appeal/condition
+        # detail (e.g. Clare's weekly PDF lists only say "Granted", not whether conditions were
+        # attached), we genuinely don't know if conditions exist, so don't assert they do.
+        if not app.get("has_decision_reasons") and not app.get("has_appeal_tracking"):
+            return f"Granted on {when} (whether conditions apply is not recorded by this council's source)." if when \
+                else "Granted (whether conditions apply is not recorded by this council's source)."
         return f"Granted with conditions on {when}." if when else "Granted with conditions."
     if dec == "UNCONDITIONAL":
         return f"Granted without conditions on {when}." if when else "Granted without conditions."
@@ -63,6 +70,11 @@ def _decision_phrase(app: dict) -> str:
 
 
 def _why_missing(conn: Connection, app: dict) -> str:
+    if not app.get("has_decision_reasons") and not app.get("has_appeal_tracking"):
+        # This council's source (e.g. Clare's weekly PDF lists) does not publish a decision
+        # notice at all -- there is no notice to look for, so the usual "not found on the
+        # council's document page" framing would wrongly imply one should exist.
+        return "This council's source does not publish the reasons or conditions for decisions."
     year = int(app["decision_date"][:4]) if app.get("decision_date") else None
     if year and year < 2026:
         return f"Reasons and conditions are only available for decisions made in 2026 (this one was decided in {year})."
@@ -99,6 +111,8 @@ def _application_answer(conn: Connection, q: ParsedQuestion, app: dict) -> dict:
                              "The council's reason is quoted below.")
             else:
                 lines.append(f"The permission carries {len(items)} condition{'s' if len(items) != 1 else ''}, quoted below from the council's {source['doc_type']}.")
+        elif not app.get("has_decision_reasons") and not app.get("has_appeal_tracking"):
+            pass  # _decision_phrase already said conditions aren't recorded; don't repeat it
         else:
             lines.append("The conditions for this decision are not in our records."); note = _why_missing(conn, app)
     elif app.get("decision") == "UNCONDITIONAL":

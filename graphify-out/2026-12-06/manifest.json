@@ -1266,9 +1266,9 @@
     "semantic_hash": ""
   },
   "src/agent/data.py": {
-    "mtime": 1796330713.0335376,
-    "seen": 1796567816.090092,
-    "ast_hash": "47af0ae9d6febe3e82d18bf392dc00d2",
+    "mtime": 1796581696.6535268,
+    "seen": 1796581797.5920691,
+    "ast_hash": "a812a114d0014f812f1301e4bda3b14f",
     "semantic_hash": ""
   },
   "src/agent/demo_app.py": {
@@ -1497,6 +1497,96 @@
     "mtime": 1796569411.7446952,
     "seen": 1796569430.435339,
     "ast_hash": "648b3815c7a34fdc706310dc6df16a25",
+    "semantic_hash": ""
+  },
+  "scripts/ingest_clare_county.py": {
+    "mtime": 1796569705.96287,
+    "seen": 1796581797.592056,
+    "ast_hash": "e753cea08a07a178dacf62f7f870c80d",
+    "semantic_hash": ""
+  },
+  "src/core/db/migrations/versions/0007_create_agent_applications_view.py": {
+    "mtime": 1796581655.8851194,
+    "seen": 1796581797.5920799,
+    "ast_hash": "6bb99eb5137c01e2bf43488a7a06c091",
+    "semantic_hash": ""
+  },
+  "tests/integration/test_agent_applications_view.py": {
+    "mtime": 1796581742.3688369,
+    "seen": 1796581797.5921412,
+    "ast_hash": "f793c97030e2764a239a4e11d8ac9030",
+    "semantic_hash": ""
+  },
+  "tests/unit/agent/test_agent_applications_view_contract.py": {
+    "mtime": 1796581742.350591,
+    "seen": 1796581797.592156,
+    "ast_hash": "152160e97b2b1ecb67fc5014a9530287",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-06-agent-data-layer-multi-council-gap.md": {
+    "mtime": 1796581266.5829275,
+    "seen": 1796581797.592221,
+    "ast_hash": "061faee4e411d5bf7f88336983db1db4",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/AppealLodged291126.pdf": {
+    "mtime": 1796568386.5078616,
+    "seen": 1796581797.5922382,
+    "ast_hash": "560dfa35baddd7da19cfd382a0527dd2",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Decisionnotified221126.pdf": {
+    "mtime": 1796568387.521073,
+    "seen": 1796581797.5922382,
+    "ast_hash": "bd53dd92d255eca671f461150cffb2de",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Furtherinforec291126.pdf": {
+    "mtime": 1796568382.830081,
+    "seen": 1796581797.5922391,
+    "ast_hash": "c7c504174dff1e648fd432015ce9a47e",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Furtherinforeq291126.pdf": {
+    "mtime": 1796568385.1673334,
+    "seen": 1796581797.59224,
+    "ast_hash": "7bc5b3c9d597831170565364024fec9f",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Granted291126.pdf": {
+    "mtime": 1796567652.0632188,
+    "seen": 1796581797.59224,
+    "ast_hash": "ecbb0ccefde4d5748479cbbe0101cc4b",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Invalid151126.pdf": {
+    "mtime": 1796568381.14274,
+    "seen": 1796581797.5922408,
+    "ast_hash": "dcb50846e274c3aa865169576b90e218",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Received221126.pdf": {
+    "mtime": 1796567093.7824433,
+    "seen": 1796581797.5922408,
+    "ast_hash": "bb3690f33ff34117db6ce0528322612c",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Received291126.pdf": {
+    "mtime": 1796567090.8436785,
+    "seen": 1796581797.592242,
+    "ast_hash": "c655eb24ee34414f2fec1d86dc3d54cc",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Refused151126.pdf": {
+    "mtime": 1796568376.5036025,
+    "seen": 1796581797.592242,
+    "ast_hash": "850d0cca8dd2aabc5ae32baf60832e42",
+    "semantic_hash": ""
+  },
+  "data/clare/county/temp/samples/Withdrawn291126.pdf": {
+    "mtime": 1796568378.5282753,
+    "seen": 1796581797.592243,
+    "ast_hash": "56b5d3890b2bcdaf6daf031c8edcfc1f",
     "semantic_hash": ""
   }
 }
