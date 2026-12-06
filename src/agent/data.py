@@ -11,9 +11,10 @@ DOC_TYPE_LABEL = {
 }
 
 APP_COLUMNS = """a.id, a.planning_authority, a.application_ref, a.application_type, a.development_description,
-    a.site_address, a.decision, a.planning_status_current, a.date_received, a.decision_due_date,
+    a.site_address, a.site_county, a.decision, a.planning_status_current, a.date_received, a.decision_due_date,
     a.decision_date, a.grant_date, a.withdrawn_date, a.expiry_date, a.fi_request_date, a.fi_received_date,
-    a.appeal_ref_number, a.appeal_status, a.appeal_decision, a.appeal_decision_date, a.official_detail_url"""
+    a.appeal_ref_number, a.appeal_status, a.appeal_decision, a.appeal_decision_date, a.official_detail_url,
+    a.source_system, a.has_appeal_tracking, a.has_geometry, a.has_decision_reasons"""
 
 # Latest validated document per application (highest numeric council_doc_id).
 LATEST_VALIDATED_DOC = """
@@ -34,7 +35,7 @@ def _row(r) -> dict:
 
 
 def find_applications(conn: Connection, ref: str, authority: Optional[str] = None) -> list[dict]:
-    sql = f"SELECT {APP_COLUMNS} FROM dhlgh_applications a WHERE a.application_ref = :ref"
+    sql = f"SELECT {APP_COLUMNS} FROM agent_applications a WHERE a.application_ref = :ref"
     params = {"ref": ref}
     if authority:
         sql += " AND a.planning_authority = :auth"
@@ -110,7 +111,7 @@ def _filters(authority, year, decision, place, alias="a", month=None, date_from=
 
 def place_exists(conn: Connection, place: str) -> bool:
     return bool(conn.execute(
-        sa.text("SELECT 1 FROM dhlgh_applications WHERE site_address ILIKE :p LIMIT 1"), {"p": f"%{place}%"}
+        sa.text("SELECT 1 FROM agent_applications WHERE site_address ILIKE :p LIMIT 1"), {"p": f"%{place}%"}
     ).first())
 
 
@@ -158,7 +159,7 @@ def search_items(conn: Connection, groups: list[list[str]], authority=None, year
                                     ORDER BY m.rank DESC, m.item_no) AS rn
             FROM matched m
             JOIN decision_documents d ON d.id = m.document_id AND d.status = 'validated'
-            JOIN dhlgh_applications a ON a.planning_authority = d.planning_authority
+            JOIN agent_applications a ON a.planning_authority = d.planning_authority
                                      AND a.application_ref = d.application_ref
            WHERE {where}
              AND NOT EXISTS (   -- only the latest validated document of the application
@@ -192,13 +193,11 @@ def list_applications(conn: Connection, authority=None, year=None, decision=None
     if limit is not None:
         params["limit"] = limit
         limit_sql = "LIMIT :limit"
-    total = conn.execute(sa.text(f"SELECT count(*) FROM dhlgh_applications a WHERE {where}"), params).scalar()
+    total = conn.execute(sa.text(f"SELECT count(*) FROM agent_applications a WHERE {where}"), params).scalar()
     rows = conn.execute(sa.text(f"""
         SELECT a.planning_authority, a.application_ref, a.site_address, a.decision, a.decision_date,
-               a.application_type, a.development_description,
-               EXISTS (SELECT 1 FROM decision_documents d WHERE d.planning_authority=a.planning_authority
-                         AND d.application_ref=a.application_ref AND d.status='validated') AS has_reasons
-          FROM dhlgh_applications a WHERE {where}
+               a.application_type, a.development_description, a.has_decision_reasons AS has_reasons
+          FROM agent_applications a WHERE {where}
          ORDER BY a.decision_date DESC NULLS LAST, a.application_ref {limit_sql}"""), params)
     return total, [{k: _iso(v) for k, v in r._mapping.items()} for r in rows]
 
@@ -207,7 +206,7 @@ def count_by_decision(conn: Connection, authority=None, year=None, place=None, m
                       date_from: Optional[str] = None, date_to: Optional[str] = None) -> dict:
     where, params = _filters(authority, year, None, place, month=month, date_from=date_from, date_to=date_to)
     rows = conn.execute(sa.text(f"""
-        SELECT coalesce(a.decision, 'NO DECISION YET') AS decision, count(*) FROM dhlgh_applications a
+        SELECT coalesce(a.decision, 'NO DECISION YET') AS decision, count(*) FROM agent_applications a
          WHERE {where} GROUP BY 1 ORDER BY 2 DESC"""), params)
     return {r[0]: r[1] for r in rows}
 
@@ -217,8 +216,11 @@ def coverage(conn: Connection) -> dict:
         SELECT count(DISTINCT (d.planning_authority, d.application_ref)) FILTER (WHERE d.status='validated') AS apps,
                min(a.decision_date) FILTER (WHERE d.status='validated') AS first,
                max(a.decision_date) FILTER (WHERE d.status='validated') AS last
-          FROM decision_documents d LEFT JOIN dhlgh_applications a ON a.id = d.dhlgh_application_id""")).first()
-    total = conn.execute(sa.text("SELECT count(*) FROM dhlgh_applications")).scalar()
+          FROM decision_documents d
+          LEFT JOIN agent_applications a
+            ON a.planning_authority = d.planning_authority
+           AND a.application_ref = d.application_ref""")).first()
+    total = conn.execute(sa.text("SELECT count(*) FROM agent_applications")).scalar()
     return {"applications_total": total, "applications_with_reasons": row.apps,
             "reasons_from": _iso(row.first), "reasons_to": _iso(row.last)}
 
@@ -226,14 +228,14 @@ def coverage(conn: Connection) -> dict:
 def latest_year_for_month(conn: Connection, month: int, authority=None, decision=None, place=None) -> Optional[int]:
     """Most recent year that has decisions in this month (for "refused in March" with no year)."""
     where, params = _filters(authority, None, decision, place, month=month)
-    return conn.execute(sa.text(f"SELECT max(extract(year from a.decision_date))::int FROM dhlgh_applications a WHERE {where}"), params).scalar()
+    return conn.execute(sa.text(f"SELECT max(extract(year from a.decision_date))::int FROM agent_applications a WHERE {where}"), params).scalar()
 
 
 def latest_decision_date(conn: Connection):
     """The most recent decision_date in the data -- the "now" a relative date phrase
     ("last 4 months") should anchor to, since the DHLGH feed lags real time (see
     docs/superpowers/plans/2026-12-01-agent-demo-followups.md)."""
-    return conn.execute(sa.text("SELECT max(decision_date) FROM dhlgh_applications")).scalar()
+    return conn.execute(sa.text("SELECT max(decision_date) FROM agent_applications")).scalar()
 
 
 def items_for_scope(conn: Connection, authority=None, year=None, decision=None, place=None, month=None,
@@ -249,13 +251,12 @@ def items_for_scope(conn: Connection, authority=None, year=None, decision=None, 
         limit_sql = "LIMIT :limit"
     totals = conn.execute(sa.text(f"""
         SELECT count(*) AS total,
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM decision_documents d WHERE d.planning_authority=a.planning_authority
-                                 AND d.application_ref=a.application_ref AND d.status='validated')) AS with_text
-          FROM dhlgh_applications a WHERE {where}"""), params).first()
+               count(*) FILTER (WHERE a.has_decision_reasons) AS with_text
+          FROM agent_applications a WHERE {where}"""), params).first()
     apps = conn.execute(sa.text(f"""
         SELECT a.planning_authority, a.application_ref, a.site_address, a.decision, a.decision_date,
                a.application_type, a.development_description, v.id AS doc_id, v.council_doc_id, v.doc_type, v.source_url
-          FROM dhlgh_applications a
+          FROM agent_applications a
           JOIN ({LATEST_VALIDATED_DOC}) v ON v.planning_authority = a.planning_authority AND v.application_ref = a.application_ref
          WHERE {where}
          ORDER BY a.decision_date DESC NULLS LAST, a.application_ref {limit_sql}"""), params).fetchall()
